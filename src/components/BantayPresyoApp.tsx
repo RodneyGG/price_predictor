@@ -5,11 +5,12 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronLeft,
+  ExternalLink,
   ShoppingBasket,
   Tag,
   Wallet,
 } from "lucide-react";
-import { fetchMarkets, fetchPrices, formatPhp } from "@/lib/api";
+import { COLAB_NOTEBOOK_URL, fetchMarkets, fetchPrices, formatPhp } from "@/lib/api";
 import type { Market, PriceItem, PricesResponse } from "@/lib/types";
 import { BasketBudget } from "./BasketBudget";
 import { BasketDrawer } from "./BasketDrawer";
@@ -469,6 +470,15 @@ export function BantayPresyoApp() {
               <p className="text-xs text-[var(--muted)] leading-relaxed">
                 World Bank Philippines RTFP (<span className="font-medium text-[var(--ink)]">PHL_2021_RTFP_v02_M</span>) · 109 markets · 32 food commodities. Powered by Linear Regression &amp; Decision Tree forecasts.
               </p>
+              <a
+                href={COLAB_NOTEBOOK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand)] hover:underline"
+              >
+                <span>Open Colab Notebook</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
             </div>
           </div>
 
