@@ -95,3 +95,44 @@ export function formatSignedPct(pct: number): string {
   const sign = pct > 0 ? "+" : "";
   return `${sign}${pct.toFixed(1)}%`;
 }
+
+const MONTHS_FULL = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+export function formatMonthYear(ym: string, short = false): string {
+  const parts = ym.trim().split("-");
+  if (parts.length !== 2) return ym;
+  const year = parts[0];
+  const monthIdx = Number(parts[1]) - 1;
+  if (!Number.isInteger(monthIdx) || monthIdx < 0 || monthIdx > 11 || !/^\d{4}$/.test(year)) {
+    return ym;
+  }
+  const names = short ? MONTHS_SHORT : MONTHS_FULL;
+  return `${names[monthIdx]} ${year}`;
+}

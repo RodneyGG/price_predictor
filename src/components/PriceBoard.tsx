@@ -12,7 +12,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { formatPhp, formatSignedPct } from "@/lib/api";
+import { formatPhp, formatSignedPct, formatSignedPhp } from "@/lib/api";
 import type { PriceItem, PricesResponse } from "@/lib/types";
 import { CategoryIcon, CommodityIcon } from "./Icons";
 
@@ -26,6 +26,7 @@ const CATEGORIES = [
 ];
 
 type SortKey = "name" | "rise" | "drop" | "price_desc";
+type DirectionFilter = "all" | "drop" | "rise";
 
 interface PriceBoardProps {
   data: PricesResponse;
@@ -46,6 +47,7 @@ export function PriceBoard({
 }: PriceBoardProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
+  const [direction, setDirection] = useState<DirectionFilter>("all");
   const [sortBy, setSortBy] = useState<SortKey>("name");
 
   const categoryCounts = useMemo(() => {
@@ -68,6 +70,8 @@ export function PriceBoard({
     const needle = query.trim().toLowerCase();
     const list = data.items.filter((item) => {
       if (category !== "All" && item.category !== category) return false;
+      if (direction === "drop" && item.delta >= 0) return false;
+      if (direction === "rise" && item.delta <= 0) return false;
       if (
         needle &&
         !item.name.toLowerCase().includes(needle) &&
@@ -86,7 +90,7 @@ export function PriceBoard({
       return a.name.localeCompare(b.name);
     });
     return sorted;
-  }, [data.items, query, category, sortBy]);
+  }, [data.items, query, category, direction, sortBy]);
 
   return (
     <div className="space-y-5">
@@ -190,8 +194,8 @@ export function PriceBoard({
         </div>
       </section>
 
-      {/* Search & Sort */}
-      <div className="flex flex-col sm:flex-row gap-2.5">
+      {/* Search, Direction Filter & Sort */}
+      <div className="flex flex-col md:flex-row gap-2.5">
         <div className="relative flex-1">
           <Search
             className="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -205,6 +209,28 @@ export function PriceBoard({
             aria-label="Search food commodities"
             className="w-full min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] pl-10 pr-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
           />
+        </div>
+        <div className="inline-flex rounded-xl bg-[var(--bg-subtle)] p-1 border border-[var(--border)] self-start md:self-auto">
+          {(
+            [
+              ["all", "All"],
+              ["drop", "Dropping"],
+              ["rise", "Rising"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setDirection(key)}
+              className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                direction === key
+                  ? "bg-[var(--bg-card)] text-[var(--ink)] shadow-sm"
+                  : "text-[var(--muted)] hover:text-[var(--ink)]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <select
           value={sortBy}
@@ -250,8 +276,21 @@ export function PriceBoard({
 
       {/* Commodity Price Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-8 text-center text-sm text-[var(--muted)]">
-          No items match your search. Try clearing the search or choosing another category.
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-8 text-center space-y-3">
+          <p className="text-sm text-[var(--muted)]">
+            No items match your current filters.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setCategory("All");
+              setDirection("all");
+            }}
+            className="min-h-[40px] px-4 rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] text-xs font-semibold hover:bg-[var(--brand)]/15 cursor-pointer"
+          >
+            Clear filters
+          </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -281,18 +320,22 @@ export function PriceBoard({
                 }`}
               >
                 <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-start gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpenTrend(item.ticker)}
+                    className="flex items-start gap-3 min-w-0 text-left group cursor-pointer"
+                  >
                     <CommodityIcon ticker={item.ticker} category={item.category} />
                     <div className="min-w-0">
                       <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)] block">
                         {item.category}
                       </span>
-                      <h3 className="text-base font-bold text-[var(--ink)] leading-snug">
+                      <h3 className="text-base font-bold text-[var(--ink)] group-hover:text-[var(--brand)] leading-snug transition-colors">
                         {item.name}
                       </h3>
                       <p className="text-xs text-[var(--muted)]">per {item.unit}</p>
                     </div>
-                  </div>
+                  </button>
 
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums shrink-0 ${
@@ -322,6 +365,7 @@ export function PriceBoard({
                     </p>
                     <p className="text-xs text-[var(--muted)] tabular-nums">
                       now {formatPhp(item.latest)}
+                      {item.delta !== 0 ? ` (${formatSignedPhp(item.delta)})` : " (same)"}
                     </p>
                   </div>
 
@@ -389,7 +433,7 @@ export function PriceBoard({
                     className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] active:opacity-90 transition-colors cursor-pointer"
                   >
                     <LineChart className="w-4 h-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">Trend</span>
+                    <span className="hidden sm:inline">24-Mo Trend</span>
                   </button>
                 </div>
               </article>

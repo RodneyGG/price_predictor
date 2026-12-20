@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, TrendingDown, TrendingUp, Minus, X } from "lucide-react";
-import { fetchHistory, formatPhp, formatSignedPct } from "@/lib/api";
+import { Loader2, Minus, TrendingDown, TrendingUp, X } from "lucide-react";
+import {
+  fetchHistory,
+  formatMonthYear,
+  formatPhp,
+  formatSignedPct,
+  formatSignedPhp,
+} from "@/lib/api";
 import type { HistoryResponse } from "@/lib/types";
 import { CommodityIcon } from "./Icons";
 
@@ -12,10 +18,20 @@ interface HistoryModalProps {
   onClose: () => void;
 }
 
+interface ChartSlot {
+  idx: number;
+  month: string;
+  price: number | null;
+  isForecast: boolean;
+  low?: number;
+  high?: number;
+}
+
 export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
   const [data, setData] = useState<HistoryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (!ticker) return;
@@ -31,6 +47,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     let active = true;
     setLoading(true);
     setError(null);
+    setHoveredIdx(null);
     fetchHistory(marketId, ticker)
       .then((res) => {
         if (active) setData(res);
@@ -49,10 +66,27 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
   if (!ticker) return null;
 
   const renderChart = (res: HistoryResponse) => {
-    const valid = res.points
-      .map((p, idx) => ({ ...p, idx }))
-      .filter((p): p is { month: string; price: number; idx: number } => p.price !== null);
-    if (valid.length === 0) {
+    const slots: ChartSlot[] = [
+      ...res.points.map((p, idx) => ({
+        idx,
+        month: p.month,
+        price: p.price,
+        isForecast: false,
+      })),
+      {
+        idx: res.points.length,
+        month: res.forecast.month,
+        price: res.forecast.forecast,
+        isForecast: true,
+        low: res.forecast.low,
+        high: res.forecast.high,
+      },
+    ];
+
+    const validHist = slots.filter(
+      (s): s is ChartSlot & { price: number } => !s.isForecast && s.price !== null,
+    );
+    if (validHist.length === 0) {
       return (
         <p className="py-10 text-center text-sm text-[var(--muted)]">
           No historical price points available for this market.
@@ -60,16 +94,16 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       );
     }
 
-    const totalSlots = res.points.length + 1;
+    const totalSlots = slots.length;
     const w = 640;
-    const h = 240;
-    const padL = 52;
+    const h = 250;
+    const padL = 54;
     const padR = 24;
-    const padT = 20;
+    const padT = 32;
     const padB = 34;
 
     const allVals = [
-      ...valid.map((v) => v.price),
+      ...validHist.map((v) => v.price),
       res.forecast.low,
       res.forecast.high,
       res.forecast.forecast,
@@ -77,17 +111,18 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     const minVal = Math.min(...allVals);
     const maxVal = Math.max(...allVals);
     const span = Math.max(maxVal - minVal, 1);
-    const yMin = Math.max(0, minVal - span * 0.12);
-    const yMax = maxVal + span * 0.12;
+    const yMin = Math.max(0, minVal - span * 0.14);
+    const yMax = maxVal + span * 0.14;
 
-    const xOf = (idx: number) => padL + (idx / Math.max(totalSlots - 1, 1)) * (w - padL - padR);
+    const stepW = (w - padL - padR) / Math.max(totalSlots - 1, 1);
+    const xOf = (idx: number) => padL + idx * stepW;
     const yOf = (val: number) => padT + (1 - (val - yMin) / Math.max(yMax - yMin, 1)) * (h - padT - padB);
 
-    const histPath = valid
+    const histPath = validHist
       .map((pt, i) => `${i === 0 ? "M" : "L"}${xOf(pt.idx).toFixed(1)},${yOf(pt.price).toFixed(1)}`)
       .join(" ");
 
-    const lastPt = valid[valid.length - 1];
+    const lastPt = validHist[validHist.length - 1];
     const fx = xOf(res.points.length);
     const fy = yOf(res.forecast.forecast);
     const fLo = yOf(res.forecast.low);
@@ -97,64 +132,228 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
 
     const ticks = [yMin, (yMin + yMax) / 2, yMax];
 
+    const activeSlot = hoveredIdx !== null ? slots[hoveredIdx] ?? null : null;
+    const prevValidPrice = (() => {
+      if (!activeSlot || activeSlot.price === null) return null;
+      for (let i = activeSlot.idx - 1; i >= 0; i -= 1) {
+        if (slots[i]?.price !== null) return slots[i].price;
+      }
+      return null;
+    })();
+    const momDelta =
+      activeSlot && activeSlot.price !== null && prevValidPrice !== null
+        ? activeSlot.price - prevValidPrice
+        : null;
+    const momPct =
+      momDelta !== null && prevValidPrice && prevValidPrice > 0
+        ? (momDelta / prevValidPrice) * 100
+        : null;
+
+    // Clamped tooltip pill position inside SVG
+    const pillW = 148;
+    const pillH = 24;
+    const activeX = activeSlot ? xOf(activeSlot.idx) : 0;
+    const activeY = activeSlot && activeSlot.price !== null ? yOf(activeSlot.price) : 0;
+    const pillX = Math.max(padL, Math.min(activeX - pillW / 2, w - padR - pillW));
+    const pillY = Math.max(4, activeY - 36 < padT - 26 ? activeY + 12 : activeY - 36);
+
     return (
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-auto"
-        role="img"
-        aria-label={`24-month price trend and next-month forecast for ${res.commodity.name} in ${res.market.name}`}
-      >
-        {ticks.map((t, i) => {
-          const ty = yOf(t);
-          return (
-            <g key={i}>
-              <line x1={padL} y1={ty} x2={w - padR} y2={ty} stroke="#E5E0D5" strokeDasharray="3 3" />
-              <text x={padL - 8} y={ty + 4} textAnchor="end" fontSize="11" fill="#52605B">
-                ₱{t.toFixed(0)}
-              </text>
+      <div className="space-y-2.5">
+        {/* Interactive Hover Readout Strip */}
+        <div className="min-h-[42px] rounded-xl bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+          {activeSlot ? (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-[var(--ink)]">
+                  {formatMonthYear(activeSlot.month)}
+                </span>
+                {activeSlot.isForecast && (
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] text-[11px] font-bold">
+                    Forecast
+                  </span>
+                )}
+              </div>
+              {activeSlot.price !== null ? (
+                <div className="flex flex-wrap items-center gap-2 tabular-nums">
+                  <span className="font-extrabold text-[var(--brand)]">
+                    {formatPhp(activeSlot.price)}
+                    <span className="text-[var(--muted)] font-normal">/{res.commodity.unit}</span>
+                  </span>
+                  {activeSlot.isForecast && activeSlot.low !== undefined && activeSlot.high !== undefined && (
+                    <span className="text-[11px] text-[var(--muted)]">
+                      ({formatPhp(activeSlot.low)} – {formatPhp(activeSlot.high)})
+                    </span>
+                  )}
+                  {momDelta !== null && momPct !== null && (
+                    <span
+                      className={`text-xs font-semibold ${
+                        momDelta > 0
+                          ? "text-[var(--up)]"
+                          : momDelta < 0
+                            ? "text-[var(--down)]"
+                            : "text-[var(--muted)]"
+                      }`}
+                    >
+                      {formatSignedPhp(momDelta)} ({formatSignedPct(momPct)})
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <span className="text-[var(--muted)]">No data recorded</span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="text-[var(--muted)]">
+                Hover or tap any month on the chart to see exact price
+              </span>
+              <span className="text-xs text-[var(--muted)] tabular-nums">
+                {formatMonthYear(lastPt.month, true)} →{" "}
+                <strong className="text-[var(--brand)]">
+                  {formatMonthYear(res.forecast.month, true)}
+                </strong>
+              </span>
+            </>
+          )}
+        </div>
+
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          className="w-full h-auto select-none"
+          role="img"
+          aria-label={`24-month price trend and next-month forecast for ${res.commodity.name} in ${res.market.name}`}
+          onMouseLeave={() => setHoveredIdx(null)}
+        >
+          {ticks.map((t, i) => {
+            const ty = yOf(t);
+            return (
+              <g key={i}>
+                <line x1={padL} y1={ty} x2={w - padR} y2={ty} stroke="#E5E0D5" strokeDasharray="3 3" />
+                <text x={padL - 8} y={ty + 4} textAnchor="end" fontSize="11" fill="#52605B">
+                  ₱{t.toFixed(0)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Forecast interval band */}
+          <polygon
+            points={`${lx.toFixed(1)},${ly.toFixed(1)} ${fx.toFixed(1)},${fHi.toFixed(1)} ${fx.toFixed(1)},${fLo.toFixed(1)}`}
+            fill="#0F6E56"
+            fillOpacity="0.14"
+          />
+
+          {/* Historical series */}
+          <path d={histPath} fill="none" stroke="#16231F" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+
+          {/* Forecast segment */}
+          <line
+            x1={lx}
+            y1={ly}
+            x2={fx}
+            y2={fy}
+            stroke="#0F6E56"
+            strokeWidth="2.5"
+            strokeDasharray="5 4"
+          />
+
+          {/* Vertical range whisker */}
+          <line x1={fx} y1={fHi} x2={fx} y2={fLo} stroke="#0F6E56" strokeWidth="2" />
+          <circle cx={fx} cy={fHi} r="3" fill="#0F6E56" />
+          <circle cx={fx} cy={fLo} r="3" fill="#0F6E56" />
+          <circle cx={lx} cy={ly} r="4" fill="#16231F" />
+          <circle cx={fx} cy={fy} r="5" fill="#0F6E56" stroke="#FFFFFF" strokeWidth="2" />
+
+          {/* Active hover crosshair & point ring */}
+          {activeSlot && (
+            <g pointerEvents="none">
+              <line
+                x1={activeX}
+                y1={padT}
+                x2={activeX}
+                y2={h - padB}
+                stroke={activeSlot.isForecast ? "#0F6E56" : "#16231F"}
+                strokeWidth="1.2"
+                strokeDasharray="3 3"
+                strokeOpacity="0.55"
+              />
+              {activeSlot.price !== null && (
+                <>
+                  <circle
+                    cx={activeX}
+                    cy={activeY}
+                    r="9"
+                    fill={activeSlot.isForecast ? "#0F6E56" : "#16231F"}
+                    fillOpacity="0.16"
+                  />
+                  <circle
+                    cx={activeX}
+                    cy={activeY}
+                    r="4.5"
+                    fill={activeSlot.isForecast ? "#0F6E56" : "#16231F"}
+                    stroke="#FFFFFF"
+                    strokeWidth="2"
+                  />
+                  <rect
+                    x={pillX}
+                    y={pillY}
+                    width={pillW}
+                    height={pillH}
+                    rx="12"
+                    fill={activeSlot.isForecast ? "#0F6E56" : "#16231F"}
+                  />
+                  <text
+                    x={pillX + pillW / 2}
+                    y={pillY + 15.5}
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontWeight="700"
+                    fill="#FFFFFF"
+                  >
+                    {formatMonthYear(activeSlot.month, true)} · ₱{activeSlot.price.toFixed(2)}
+                  </text>
+                </>
+              )}
             </g>
-          );
-        })}
+          )}
 
-        {/* Forecast interval band */}
-        <polygon
-          points={`${lx.toFixed(1)},${ly.toFixed(1)} ${fx.toFixed(1)},${fHi.toFixed(1)} ${fx.toFixed(1)},${fLo.toFixed(1)}`}
-          fill="#0F6E56"
-          fillOpacity="0.14"
-        />
+          {/* Invisible interactive hit zones per month */}
+          {slots.map((slot) => {
+            const xLeft = Math.max(padL - stepW / 2, xOf(slot.idx) - stepW / 2);
+            const xRight = Math.min(w - padR + stepW / 2, xOf(slot.idx) + stepW / 2);
+            return (
+              <rect
+                key={slot.idx}
+                x={xLeft}
+                y={padT - 8}
+                width={Math.max(xRight - xLeft, 10)}
+                height={h - padT - padB + 16}
+                fill="transparent"
+                className="cursor-crosshair"
+                onMouseEnter={() => setHoveredIdx(slot.idx)}
+                onClick={() => setHoveredIdx(slot.idx)}
+              >
+                <title>
+                  {formatMonthYear(slot.month)}
+                  {slot.price !== null ? `: ${formatPhp(slot.price)}` : ": No data"}
+                  {slot.isForecast ? " (Forecast)" : ""}
+                </title>
+              </rect>
+            );
+          })}
 
-        {/* Historical series */}
-        <path d={histPath} fill="none" stroke="#16231F" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-
-        {/* Forecast segment */}
-        <line
-          x1={lx}
-          y1={ly}
-          x2={fx}
-          y2={fy}
-          stroke="#0F6E56"
-          strokeWidth="2.5"
-          strokeDasharray="5 4"
-        />
-
-        {/* Vertical range whisker */}
-        <line x1={fx} y1={fHi} x2={fx} y2={fLo} stroke="#0F6E56" strokeWidth="2" />
-        <circle cx={fx} cy={fHi} r="3" fill="#0F6E56" />
-        <circle cx={fx} cy={fLo} r="3" fill="#0F6E56" />
-        <circle cx={lx} cy={ly} r="4" fill="#16231F" />
-        <circle cx={fx} cy={fy} r="5" fill="#0F6E56" stroke="#FFFFFF" strokeWidth="2" />
-
-        {/* X labels */}
-        <text x={xOf(0)} y={h - 10} textAnchor="start" fontSize="11" fill="#52605B">
-          {res.points[0]?.month}
-        </text>
-        <text x={lx} y={h - 10} textAnchor="middle" fontSize="11" fill="#52605B">
-          {lastPt.month}
-        </text>
-        <text x={fx} y={h - 10} textAnchor="end" fontSize="11" fontWeight="600" fill="#0F6E56">
-          {res.forecast.month}
-        </text>
-      </svg>
+          {/* X labels */}
+          <text x={xOf(0)} y={h - 10} textAnchor="start" fontSize="11" fill="#52605B">
+            {formatMonthYear(res.points[0]?.month ?? "", true)}
+          </text>
+          <text x={lx} y={h - 10} textAnchor="middle" fontSize="11" fill="#52605B">
+            {formatMonthYear(lastPt.month, true)}
+          </text>
+          <text x={fx} y={h - 10} textAnchor="end" fontSize="11" fontWeight="600" fill="#0F6E56">
+            {formatMonthYear(res.forecast.month, true)}
+          </text>
+        </svg>
+      </div>
     );
   };
 
@@ -224,7 +423,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
               </div>
               <div className="rounded-xl bg-[var(--brand-soft)] border border-[var(--brand)]/20 p-3">
                 <p className="text-xs text-[var(--brand)] font-medium">
-                  Forecast ({data.forecast.month})
+                  Forecast ({formatMonthYear(data.forecast.month, true)})
                 </p>
                 <p className="text-lg font-bold text-[var(--brand)] tabular-nums">
                   {formatPhp(data.forecast.forecast)}
@@ -245,15 +444,15 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 {data.forecast.delta > 0 ? (
-                  <TrendingUp className="w-4 h-4 text-[var(--up)]" />
+                  <TrendingUp className="w-4 h-4 text-[var(--up)]" aria-hidden="true" />
                 ) : data.forecast.delta < 0 ? (
-                  <TrendingDown className="w-4 h-4 text-[var(--down)]" />
+                  <TrendingDown className="w-4 h-4 text-[var(--down)]" aria-hidden="true" />
                 ) : (
-                  <Minus className="w-4 h-4" />
+                  <Minus className="w-4 h-4" aria-hidden="true" />
                 )}
                 Expected change:{" "}
                 <span className="tabular-nums font-semibold text-[var(--ink)]">
-                  {formatSignedPct(data.forecast.pct_change)}
+                  {formatSignedPhp(data.forecast.delta)} ({formatSignedPct(data.forecast.pct_change)})
                 </span>
               </span>
               <span>Model: {data.forecast.method}</span>

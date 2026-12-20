@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
+  Check,
+  Copy,
   Loader2,
   Minus,
   Plus,
@@ -45,6 +47,8 @@ interface BasketBudgetProps {
   onClearBasket: () => void;
   onLoadSuggested: (items: Record<string, number>) => void;
   onResetSample: () => void;
+  onNotify: (msg: string) => void;
+  onJumpToBoard: () => void;
 }
 
 export function BasketBudget({
@@ -58,6 +62,8 @@ export function BasketBudget({
   onClearBasket,
   onLoadSuggested,
   onResetSample,
+  onNotify,
+  onJumpToBoard,
 }: BasketBudgetProps) {
   const [subTab, setSubTab] = useState<"budget" | "basket">(initialSubTab);
   const [budgetInput, setBudgetInput] = useState(String(initialBudget));
@@ -71,6 +77,40 @@ export function BasketBudget({
   const [basketLoading, setBasketLoading] = useState(false);
   const [basketError, setBasketError] = useState<string | null>(null);
   const [addTicker, setAddTicker] = useState("rice");
+  const [copiedTarget, setCopiedTarget] = useState<"suggested" | "basket" | null>(null);
+
+  const copyChecklist = async (target: "suggested" | "basket") => {
+    try {
+      let text = "";
+      if (target === "suggested" && budgetResult) {
+        const lines = budgetResult.suggested_basket.map(
+          (r) => `- ${r.qty} ${r.unit} ${r.name}: ${formatPhp(r.forecast_cost)}`,
+        );
+        text = [
+          `Bantay Presyo Palengke List (${budgetResult.market.name}, ${budgetResult.forecast_label})`,
+          `Budget: ${formatPhp(budgetResult.budget_php)}`,
+          ...lines,
+          `Total: ${formatPhp(budgetResult.suggested_total)} | Change left: ${formatPhp(budgetResult.remaining_php)}`,
+        ].join("\n");
+      } else if (target === "basket" && basketResult) {
+        const lines = basketResult.items.map(
+          (r) => `- ${r.qty} ${r.unit} ${r.name}: ${formatPhp(r.forecast_cost)}`,
+        );
+        text = [
+          `Bantay Presyo Shopping Basket (${basketResult.market.name}, ${basketResult.forecast_label})`,
+          ...lines,
+          `Estimated Total: ${formatPhp(basketResult.forecast_total)} (${formatSignedPhp(basketResult.diff_php)} vs latest)`,
+        ].join("\n");
+      }
+      if (!text) return;
+      await navigator.clipboard.writeText(text);
+      setCopiedTarget(target);
+      onNotify("Shopping list copied!");
+      setTimeout(() => setCopiedTarget((cur) => (cur === target ? null : cur)), 2000);
+    } catch {
+      onNotify("Could not copy automatically");
+    }
+  };
 
   useEffect(() => {
     setBudgetInput(String(initialBudget));
@@ -424,15 +464,32 @@ export function BasketBudget({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleCustomizeSuggested}
-                      className="w-full min-h-[44px] rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
-                      Customize in My Basket
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCustomizeSuggested}
+                        className="flex-1 min-h-[44px] rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
+                        Customize in My Basket
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyChecklist("suggested")}
+                        className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {copiedTarget === "suggested" ? (
+                          <>
+                            <Check className="w-4 h-4 text-[var(--down)]" aria-hidden="true" /> Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" aria-hidden="true" /> Copy List
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </>
                 )}
               </section>
@@ -573,23 +630,47 @@ export function BasketBudget({
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Sample
             </button>
             {basketEntries.length > 0 && (
-              <button
-                type="button"
-                onClick={onClearBasket}
-                className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-sm font-medium text-[var(--muted)] hover:text-[var(--up)] hover:border-[var(--up)]/40 cursor-pointer"
-              >
-                Clear
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => copyChecklist("basket")}
+                  className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-sm font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {copiedTarget === "basket" ? (
+                    <>
+                      <Check className="w-4 h-4 text-[var(--down)]" aria-hidden="true" /> Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" aria-hidden="true" /> Copy List
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearBasket}
+                  className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-sm font-medium text-[var(--muted)] hover:text-[var(--up)] hover:border-[var(--up)]/40 cursor-pointer"
+                >
+                  Clear
+                </button>
+              </>
             )}
           </div>
 
           {basketEntries.length === 0 ? (
-            <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] p-10 text-center space-y-2">
+            <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] p-10 text-center space-y-3">
               <ShoppingBasket className="w-8 h-8 mx-auto text-[var(--muted)]" aria-hidden="true" />
               <p className="font-semibold text-[var(--ink)]">Your basket is empty</p>
               <p className="text-sm text-[var(--muted)]">
-                Add staples above, tap &ldquo;Sample&rdquo;, or add items from the Price Board.
+                Add staples above, load the sample basket, or pick items from the Price Board.
               </p>
+              <button
+                type="button"
+                onClick={onJumpToBoard}
+                className="min-h-[44px] px-5 rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                Browse Price Board <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
           ) : (
             <div className="space-y-4">

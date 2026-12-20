@@ -226,7 +226,8 @@ export function BantayPresyoApp() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Sticky Header */}
-      <header className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border)]">
+      <header className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border)] shadow-[0_1px_2px_rgba(22,35,31,0.05)]">
+        <div className="h-1 w-full bg-gradient-to-r from-[#0F6E56] via-[#1B8A6B] to-[#F2B84B]" aria-hidden="true" />
         {/* Subtle loading bar while switching markets */}
         {loading && prices && (
           <div className="h-0.5 w-full bg-[var(--brand-soft)] overflow-hidden" aria-hidden="true">
@@ -347,6 +348,8 @@ export function BantayPresyoApp() {
               onClearBasket={() => setBasket({})}
               onLoadSuggested={handleLoadSuggested}
               onResetSample={handleResetSample}
+              onNotify={showToast}
+              onJumpToBoard={() => setTab("board")}
             />
           )
         ) : null}
