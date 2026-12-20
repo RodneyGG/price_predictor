@@ -75,6 +75,10 @@ def test_colab_notebook_is_valid_nbformat4_and_python_parses() -> None:
     code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
     assert len(code_cells) >= 5
 
+    full_src = "\n".join("".join(c["source"]) for c in code_cells)
+    assert "score_predictions" in full_src
+    assert "r2_score" in full_src
+
     for idx, cell in enumerate(code_cells):
         src = "".join(cell["source"])
         cleaned_lines = [
