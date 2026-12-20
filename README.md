@@ -8,7 +8,7 @@ Philippine wet-market (*palengke*) monthly food price predictor built with **Nex
 - **Basket & Budget ("Worth of ₱"):**
   - *My Budget:* Enter any peso amount (e.g., `₱500` or `₱1,000`) to see a suggested staple basket within budget and exact purchasing power per item now vs. next month.
   - *My Basket:* Build a custom grocery list and compare latest vs. forecast totals.
-- **Model Accuracy:** Side-by-side held-out test comparison (`2023-12`–`2026-11`) between the original Group 7 Colab baselines and the upgraded log-return ensemble.
+- **Model Accuracy:** Held-out test accuracy (`2023-12`–`2026-11`) across 32 food commodities using tuned **Linear Regression & Decision Tree (log-returns)** models.
 
 ## Project Structure
 ```text
