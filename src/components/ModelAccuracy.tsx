@@ -4,6 +4,27 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, TrendingDown } from "lucide-react";
 import { fetchMetrics } from "@/lib/api";
 import type { MetricsResponse } from "@/lib/types";
+import { CommodityIcon } from "./Icons";
+
+const TICKER_CATEGORY_HINTS = (ticker: string, name: string): string => {
+  const key = `${ticker} ${name}`.toLowerCase();
+  if (key.includes("rice") || key.includes("maize") || key.includes("flour")) return "Grains";
+  if (key.includes("egg") && !key.includes("eggplant")) return "Meat & Poultry";
+  if (key.includes("meat") || key.includes("beef") || key.includes("pork") || key.includes("chicken"))
+    return "Meat & Poultry";
+  if (key.includes("fish") || key.includes("anchov") || key.includes("crab") || key.includes("shrimp"))
+    return "Fish & Seafood";
+  if (
+    key.includes("banana") ||
+    key.includes("mango") ||
+    key.includes("calamansi") ||
+    key.includes("coconut") ||
+    key.includes("bean") ||
+    key.includes("groundnut")
+  )
+    return "Fruits & Staples";
+  return "Vegetables";
+};
 
 type MetricSort = "improvement" | "name" | "mae";
 
@@ -220,8 +241,17 @@ export function ModelAccuracy() {
               {rows.map((r) => (
                 <tr key={r.ticker} className="hover:bg-[var(--bg-surface)]/70">
                   <td className="py-2.5 px-4">
-                    <div className="font-semibold text-[var(--ink)]">{r.name}</div>
-                    <div className="text-[11px] text-[var(--muted)]">per {r.unit}</div>
+                    <div className="flex items-center gap-2.5">
+                      <CommodityIcon
+                        ticker={r.ticker}
+                        category={TICKER_CATEGORY_HINTS(r.ticker, r.name)}
+                        size="sm"
+                      />
+                      <div>
+                        <div className="font-semibold text-[var(--ink)]">{r.name}</div>
+                        <div className="text-[11px] text-[var(--muted)]">per {r.unit}</div>
+                      </div>
+                    </div>
                   </td>
                   <td className="py-2.5 px-3 text-right tabular-nums text-[var(--muted)]">
                     ₱{r.latest_price_mae.toFixed(2)}

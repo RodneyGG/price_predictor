@@ -9,6 +9,7 @@
   --brand: #0f6e56;
   --brand-hover: #0b5845;
   --brand-soft: #e6f2ee;
+  --accent: #f2b84b;
   --up: #c84b31;
   --up-soft: #fbece8;
   --down: #15803d;
@@ -35,4 +36,36 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes bp-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #ede9e0 25%, #f7f4ee 50%, #ede9e0 75%);
+  background-size: 200% 100%;
+  animation: bp-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background: #ede9e0;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

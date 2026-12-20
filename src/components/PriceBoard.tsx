@@ -2,16 +2,19 @@
 
 import { useMemo, useState } from "react";
 import {
-  Check,
+  ArrowRight,
   LineChart,
   Minus,
   Plus,
   Search,
+  Sparkles,
   TrendingDown,
   TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { formatPhp, formatSignedPct } from "@/lib/api";
 import type { PriceItem, PricesResponse } from "@/lib/types";
+import { CategoryIcon, CommodityIcon } from "./Icons";
 
 const CATEGORIES = [
   "All",
@@ -28,6 +31,8 @@ interface PriceBoardProps {
   data: PricesResponse;
   basketTickers: Record<string, number>;
   onToggleBasket: (item: PriceItem) => void;
+  onUpdateQty: (ticker: string, qty: number) => void;
+  onQuickBudget: (amount: number) => void;
   onOpenTrend: (ticker: string) => void;
 }
 
@@ -35,17 +40,39 @@ export function PriceBoard({
   data,
   basketTickers,
   onToggleBasket,
+  onUpdateQty,
+  onQuickBudget,
   onOpenTrend,
 }: PriceBoardProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [sortBy, setSortBy] = useState<SortKey>("name");
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: data.items.length };
+    for (const item of data.items) {
+      counts[item.category] = (counts[item.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [data.items]);
+
+  const { topDrop, topHike } = useMemo(() => {
+    if (data.items.length === 0) return { topDrop: null, topHike: null };
+    const sorted = [...data.items].sort((a, b) => a.pct_change - b.pct_change);
+    const drop = sorted[0]?.pct_change < 0 ? sorted[0] : null;
+    const hike = sorted[sorted.length - 1]?.pct_change > 0 ? sorted[sorted.length - 1] : null;
+    return { topDrop: drop, topHike: hike };
+  }, [data.items]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const list = data.items.filter((item) => {
       if (category !== "All" && item.category !== category) return false;
-      if (needle && !item.name.toLowerCase().includes(needle) && !item.category.toLowerCase().includes(needle)) {
+      if (
+        needle &&
+        !item.name.toLowerCase().includes(needle) &&
+        !item.category.toLowerCase().includes(needle)
+      ) {
         return false;
       }
       return true;
@@ -62,35 +89,114 @@ export function PriceBoard({
   }, [data.items, query, category, sortBy]);
 
   return (
-    <div className="space-y-4">
-      {/* Quick Market Outlook Strip */}
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-        <div className="rounded-xl bg-[var(--bg-card)] border border-[var(--border)] p-3 sm:p-4">
-          <p className="text-xs text-[var(--muted)]">Tracked Items</p>
-          <p className="text-xl sm:text-2xl font-bold tabular-nums">{data.summary.count}</p>
+    <div className="space-y-5">
+      {/* Palengke Market Snapshot Hero */}
+      <section className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              {data.forecast_label} Outlook · {data.market.region}
+            </p>
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--ink)]">
+              {data.market.name} Wet Market
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--muted)]">
+              Compared against {data.latest_label} closing prices.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onQuickBudget(500)}
+              className="min-h-[44px] px-4 rounded-xl bg-[var(--brand)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Wallet className="w-4 h-4" aria-hidden="true" />
+              Worth of ₱500
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onQuickBudget(1000)}
+              className="min-h-[44px] px-4 rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] border border-[var(--brand)]/20 text-xs sm:text-sm font-semibold hover:bg-[var(--brand)]/15 active:opacity-90 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Wallet className="w-4 h-4" aria-hidden="true" />
+              Worth of ₱1,000
+            </button>
+          </div>
         </div>
-        <div className="rounded-xl bg-[var(--up-soft)] border border-[var(--up)]/15 p-3 sm:p-4">
-          <p className="text-xs font-medium text-[var(--up)] inline-flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" /> Expected Up
-          </p>
-          <p className="text-xl sm:text-2xl font-bold text-[var(--up)] tabular-nums">
-            {data.summary.increases}
-          </p>
+
+        {/* Counters + Top Movers */}
+        <div className="grid grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-3">
+            <p className="text-[11px] font-medium text-[var(--muted)]">Tracked</p>
+            <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--ink)]">
+              {data.summary.count}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[var(--up-soft)] border border-[var(--up)]/15 p-3">
+            <p className="text-[11px] font-semibold text-[var(--up)] inline-flex items-center gap-1">
+              <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" /> Up
+            </p>
+            <p className="text-xl sm:text-2xl font-extrabold text-[var(--up)] tabular-nums">
+              {data.summary.increases}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[var(--down-soft)] border border-[var(--down)]/15 p-3">
+            <p className="text-[11px] font-semibold text-[var(--down)] inline-flex items-center gap-1">
+              <TrendingDown className="w-3.5 h-3.5" aria-hidden="true" /> Down
+            </p>
+            <p className="text-xl sm:text-2xl font-extrabold text-[var(--down)] tabular-nums">
+              {data.summary.decreases}
+            </p>
+          </div>
+
+          {topDrop && (
+            <button
+              type="button"
+              onClick={() => onOpenTrend(topDrop.ticker)}
+              className="col-span-3 sm:col-span-1 rounded-xl bg-[var(--down-soft)]/70 border border-[var(--down)]/20 p-3 text-left hover:border-[var(--down)]/40 transition-colors cursor-pointer"
+            >
+              <p className="text-[11px] font-semibold text-[var(--down)]">
+                Best Value Drop
+              </p>
+              <p className="text-sm font-bold text-[var(--ink)] truncate">
+                {topDrop.name}
+              </p>
+              <p className="text-xs font-bold text-[var(--down)] tabular-nums">
+                {formatSignedPct(topDrop.pct_change)} · {formatPhp(topDrop.forecast)}
+              </p>
+            </button>
+          )}
+
+          {topHike && (
+            <button
+              type="button"
+              onClick={() => onOpenTrend(topHike.ticker)}
+              className="col-span-3 sm:col-span-2 lg:col-span-1 rounded-xl bg-[var(--up-soft)]/70 border border-[var(--up)]/20 p-3 text-left hover:border-[var(--up)]/40 transition-colors cursor-pointer"
+            >
+              <p className="text-[11px] font-semibold text-[var(--up)]">
+                Watch Out Hike
+              </p>
+              <p className="text-sm font-bold text-[var(--ink)] truncate">
+                {topHike.name}
+              </p>
+              <p className="text-xs font-bold text-[var(--up)] tabular-nums">
+                {formatSignedPct(topHike.pct_change)} · {formatPhp(topHike.forecast)}
+              </p>
+            </button>
+          )}
         </div>
-        <div className="rounded-xl bg-[var(--down-soft)] border border-[var(--down)]/15 p-3 sm:p-4">
-          <p className="text-xs font-medium text-[var(--down)] inline-flex items-center gap-1">
-            <TrendingDown className="w-3.5 h-3.5" /> Expected Down
-          </p>
-          <p className="text-xl sm:text-2xl font-bold text-[var(--down)] tabular-nums">
-            {data.summary.decreases}
-          </p>
-        </div>
-      </div>
+      </section>
 
       {/* Search & Sort */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search
+            className="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={query}
@@ -113,8 +219,8 @@ export function PriceBoard({
         </select>
       </div>
 
-      {/* Category Filter Pills */}
-      <div className="flex flex-wrap gap-2">
+      {/* Category Filter Pills with Icons */}
+      <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap">
         {CATEGORIES.map((cat) => {
           const active = category === cat;
           return (
@@ -122,13 +228,21 @@ export function PriceBoard({
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3.5 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shrink-0 cursor-pointer ${
                 active
                   ? "bg-[var(--brand)] text-white"
-                  : "bg-[var(--bg-card)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--ink)]"
+                  : "bg-[var(--bg-card)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--brand)]/40"
               }`}
             >
-              {cat}
+              <CategoryIcon category={cat} />
+              <span>{cat}</span>
+              <span
+                className={`text-[11px] tabular-nums ${
+                  active ? "text-white/80" : "text-[var(--muted)]"
+                }`}
+              >
+                {categoryCounts[cat] ?? 0}
+              </span>
             </button>
           );
         })}
@@ -140,26 +254,44 @@ export function PriceBoard({
           No items match your search. Try clearing the search or choosing another category.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {filtered.map((item) => {
-            const inBasket = (basketTickers[item.ticker] ?? 0) > 0;
+            const qty = basketTickers[item.ticker] ?? 0;
+            const inBasket = qty > 0;
             const isUp = item.delta > 0;
             const isDown = item.delta < 0;
+            const step = item.unit === "piece" ? 1 : 0.5;
+
+            // Mini range meter math
+            const meterMin = Math.min(item.low, item.latest);
+            const meterMax = Math.max(item.high, item.latest);
+            const meterSpan = Math.max(meterMax - meterMin, 0.01);
+            const latestPct = ((item.latest - meterMin) / meterSpan) * 100;
+            const forecastPct = ((item.forecast - meterMin) / meterSpan) * 100;
+            const bandLeft = ((item.low - meterMin) / meterSpan) * 100;
+            const bandWidth = Math.max(((item.high - item.low) / meterSpan) * 100, 4);
 
             return (
               <article
                 key={item.ticker}
-                className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-3 hover:border-[var(--brand)]/40 transition-colors"
+                className={`rounded-2xl bg-[var(--bg-card)] border p-4 flex flex-col justify-between gap-3.5 transition-colors ${
+                  inBasket
+                    ? "border-[var(--brand)]/45 ring-1 ring-[var(--brand)]/10"
+                    : "border-[var(--border)] hover:border-[var(--brand)]/35"
+                }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                      {item.category}
-                    </span>
-                    <h3 className="text-base font-bold text-[var(--ink)] leading-snug">
-                      {item.name}
-                    </h3>
-                    <p className="text-xs text-[var(--muted)]">per {item.unit}</p>
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <CommodityIcon ticker={item.ticker} category={item.category} />
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)] block">
+                        {item.category}
+                      </span>
+                      <h3 className="text-base font-bold text-[var(--ink)] leading-snug">
+                        {item.name}
+                      </h3>
+                      <p className="text-xs text-[var(--muted)]">per {item.unit}</p>
+                    </div>
                   </div>
 
                   <span
@@ -182,7 +314,8 @@ export function PriceBoard({
                   </span>
                 </div>
 
-                <div>
+                {/* Price + Mini Range Meter */}
+                <div className="space-y-2">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="text-2xl font-extrabold text-[var(--ink)] tabular-nums">
                       {formatPhp(item.forecast)}
@@ -191,38 +324,71 @@ export function PriceBoard({
                       now {formatPhp(item.latest)}
                     </p>
                   </div>
-                  <p className="text-xs text-[var(--muted)] tabular-nums mt-0.5">
-                    Expected range: {formatPhp(item.low)} – {formatPhp(item.high)}
-                  </p>
+
+                  <div className="space-y-1">
+                    <div className="relative h-2 rounded-full bg-[var(--bg-subtle)] overflow-visible" aria-hidden="true">
+                      <div
+                        className="absolute top-0 bottom-0 rounded-full bg-[var(--brand)]/25"
+                        style={{ left: `${bandLeft}%`, width: `${bandWidth}%` }}
+                      />
+                      <span
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1 h-3 rounded-full bg-[var(--ink)]/70"
+                        style={{ left: `${latestPct}%` }}
+                      />
+                      <span
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-[var(--brand)] border-2 border-white shadow-sm"
+                        style={{ left: `${forecastPct}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)] tabular-nums">
+                      Range: {formatPhp(item.low)} – {formatPhp(item.high)}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1 border-t border-[var(--border)]">
-                  <button
-                    type="button"
-                    onClick={() => onToggleBasket(item)}
-                    className={`flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                      inBasket
-                        ? "bg-[var(--brand-soft)] text-[var(--brand)] border border-[var(--brand)]/25"
-                        : "bg-[var(--brand)] text-white hover:bg-[var(--brand-hover)]"
-                    }`}
-                  >
-                    {inBasket ? (
-                      <>
-                        <Check className="w-4 h-4" /> In Basket
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-4 h-4" /> Add to Basket
-                      </>
-                    )}
-                  </button>
+                {/* Card Actions: Inline Stepper or Add Button + Trend */}
+                <div className="flex items-center gap-2 pt-2 border-t border-[var(--border)]">
+                  {inBasket ? (
+                    <div className="flex-1 min-h-[44px] inline-flex items-center justify-between rounded-xl border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateQty(item.ticker, Math.max(0, Number((qty - step).toFixed(2))))
+                        }
+                        aria-label={`Decrease quantity of ${item.name}`}
+                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </button>
+                      <span className="text-xs sm:text-sm font-bold text-[var(--brand)] tabular-nums px-1">
+                        {qty} {item.unit === "piece" ? (qty === 1 ? "pc" : "pcs") : item.unit}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateQty(item.ticker, Number((qty + step).toFixed(2)))}
+                        aria-label={`Increase quantity of ${item.name}`}
+                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onToggleBasket(item)}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" aria-hidden="true" /> Add to Basket
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => onOpenTrend(item.ticker)}
                     aria-label={`View 24-month trend for ${item.name}`}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] active:opacity-90 transition-colors cursor-pointer"
                   >
-                    <LineChart className="w-4 h-4" />
+                    <LineChart className="w-4 h-4" aria-hidden="true" />
                     <span className="hidden sm:inline">Trend</span>
                   </button>
                 </div>
