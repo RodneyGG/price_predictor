@@ -2,6 +2,9 @@
 
 Philippine wet-market (*palengke*) monthly food price predictor built with **Next.js (App Router)** + **FastAPI** (Vercel Python Serverless) and powered by an upgraded **Colab Pro** ML pipeline using the World Bank Philippines RTFP dataset (`PHL_2021_RTFP_v02_M`).
 
+- **Live App:** https://pricepredictor.vercel.app
+- **Training Notebook:** [Open in Google Colab](https://colab.research.google.com/drive/1hp0FUTqtByFLKuIesMDO9QkK5Tpq0_Pq?usp=sharing)
+
 ## Features
 - **Price Board:** Next-month price forecasts, expected `[low – high]` ranges, and % change across 109 local Philippine markets and 32 food commodities (default: Bulacan).
 - **24-Month Trend Modal:** Historical closing prices plus next-month forecast interval.
@@ -45,14 +48,14 @@ Open `http://localhost:3000`. In development, `next.config.ts` proxies `/api/py/
 
 ### 3. Tests & build checks
 ```bash
-.venv/bin/pytest tests/ -v
+.venv/bin/python -m pytest tests/ -v
 npx tsc --noEmit
 npm run build
 ```
 
-## Retraining on Colab Pro
-1. Open `notebooks/bantay_presyo_colab_pro.ipynb` in Google Colab Pro (GPU / High-RAM).
-2. Run all cells (`RUN_OPTUNA = True` by default for tuned hyperparameters).
+## Retraining in Google Colab
+1. Open the hosted notebook: [Open in Google Colab](https://colab.research.google.com/drive/1hp0FUTqtByFLKuIesMDO9QkK5Tpq0_Pq?usp=sharing) (or upload `notebooks/bantay_presyo_colab_pro.ipynb`).
+2. Run all cells — uses only standard `scikit-learn` (`LinearRegression` and `DecisionTreeRegressor`) with no extra package installs required.
 3. The final cell exports `bantay_presyo_artifacts.zip` containing the 6 JSON files (`manifest.json`, `markets.json`, `commodities.json`, `forecasts.json`, `history.json`, `metrics.json`).
 4. Replace `api/data/*.json` on a new feature branch (`feat/update-model-artifacts`), run tests, merge to `dev`, verify, then merge to `main`.
 

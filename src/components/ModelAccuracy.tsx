@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Loader2, Target, TrendingDown } from "lucide-react";
-import { fetchMetrics, formatMonthYear, formatPhp } from "@/lib/api";
+import { CheckCircle2, ExternalLink, Loader2, Target, TrendingDown } from "lucide-react";
+import { COLAB_NOTEBOOK_URL, fetchMetrics, formatMonthYear, formatPhp } from "@/lib/api";
 import type { MetricsResponse } from "@/lib/types";
 import { CommodityIcon } from "./Icons";
 
@@ -305,9 +305,20 @@ export function ModelAccuracy() {
         <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-3">
           {renderRiceTrace()}
         </div>
-        <p className="text-xs text-[var(--muted)]">
-          Tested on unseen past months ({testLabel}). Higher accuracy means predicted prices stay closer to real palengke prices. Powered by <strong className="text-[var(--ink)]">{data.manifest.model_pipeline}</strong>.
-        </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
+          <p className="text-xs text-[var(--muted)]">
+            Tested on unseen past months ({testLabel}). Higher accuracy means predicted prices stay closer to real palengke prices. Powered by <strong className="text-[var(--ink)]">{data.manifest.model_pipeline}</strong>.
+          </p>
+          <a
+            href={COLAB_NOTEBOOK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-full border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--brand)] hover:text-white transition-colors"
+          >
+            <span>Open Colab Notebook</span>
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </a>
+        </div>
       </section>
 
       {/* 32-Commodity Table */}
