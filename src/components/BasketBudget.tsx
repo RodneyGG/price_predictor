@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Copy, Search, ShoppingBasket } from "lucide-react";
-import { estimateBudget, formatPhp, formatSignedPhp } from "@/lib/api";
+import { estimateBudget, formatPhp, formatSignedPct, formatSignedPhp } from "@/lib/api";
 import type { BudgetResponse, PriceItem } from "@/lib/types";
 import { CommodityIcon, getCategoryPalette } from "./Icons";
 
@@ -27,25 +27,32 @@ const formatQty = (value: number) =>
 interface BasketBudgetProps {
   marketId: string;
   itemsCatalog: PriceItem[];
+  basket: Record<string, number>;
   initialBudget?: number;
+  initialMode?: "suggested" | "basket";
   budgetSyncKey?: number;
   basketTotal?: number;
   basketCount?: number;
   onLoadSuggested: (items: Record<string, number>) => void;
+  onOpenBasket: () => void;
   onNotify: (msg: string) => void;
 }
 
 export function BasketBudget({
   marketId,
   itemsCatalog,
+  basket,
   initialBudget = 1000,
+  initialMode = "suggested",
   budgetSyncKey = 0,
   basketTotal,
   basketCount = 0,
   onLoadSuggested,
+  onOpenBasket,
   onNotify,
 }: BasketBudgetProps) {
   const [budgetInput, setBudgetInput] = useState(String(initialBudget));
+  const [basketView, setBasketView] = useState<"suggested" | "basket">(initialMode);
   const [budgetResult, setBudgetResult] = useState<BudgetResponse | null>(null);
   const [budgetLoading, setBudgetLoading] = useState(false);
   const [budgetError, setBudgetError] = useState<string | null>(null);
@@ -55,7 +62,8 @@ export function BasketBudget({
 
   useEffect(() => {
     setBudgetInput(String(initialBudget));
-  }, [initialBudget, budgetSyncKey]);
+    setBasketView(initialMode);
+  }, [initialBudget, initialMode, budgetSyncKey]);
 
   useEffect(() => {
     const amount = Number(budgetInput);
@@ -91,29 +99,85 @@ export function BasketBudget({
     return map;
   }, [itemsCatalog]);
 
+  const myBasketData = useMemo(() => {
+    const rows = Object.entries(basket)
+      .filter(([, qty]) => qty > 0)
+      .map(([ticker, qty]) => {
+        const meta = catalogMap[ticker];
+        if (!meta) return null;
+        return {
+          ticker: meta.ticker,
+          name: meta.name,
+          unit: meta.unit,
+          category: meta.category,
+          qty,
+          latest_unit_price: meta.latest,
+          forecast_unit_price: meta.forecast,
+          latest_cost: meta.latest * qty,
+          forecast_cost: meta.forecast * qty,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+
+    const forecastTotal = rows.reduce((sum, r) => sum + r.forecast_cost, 0);
+    const latestTotal = rows.reduce((sum, r) => sum + r.latest_cost, 0);
+    const diffPhp = forecastTotal - latestTotal;
+    const diffPct = latestTotal > 0 ? (diffPhp / latestTotal) * 100 : 0;
+    return { rows, forecastTotal, latestTotal, diffPhp, diffPct };
+  }, [basket, catalogMap]);
+
+  const showingMyBasket = basketView === "basket" && myBasketData.rows.length > 0;
+
+  const activeRows = useMemo(() => {
+    if (showingMyBasket) return myBasketData.rows;
+    if (!budgetResult) return [];
+    return budgetResult.suggested_basket.map((row) => ({
+      ...row,
+      category: catalogMap[row.ticker]?.category ?? "Fruits & Staples",
+    }));
+  }, [showingMyBasket, myBasketData.rows, budgetResult, catalogMap]);
+
+  const activeTotals = useMemo(() => {
+    if (showingMyBasket) {
+      return {
+        forecast: myBasketData.forecastTotal,
+        latest: myBasketData.latestTotal,
+        diffPhp: myBasketData.diffPhp,
+        diffPct: myBasketData.diffPct,
+      };
+    }
+    const forecast = budgetResult?.suggested_total ?? 0;
+    const latest = budgetResult?.suggested_latest_total ?? 0;
+    const diffPhp = budgetResult?.suggested_diff_php ?? 0;
+    const diffPct = latest > 0 ? (diffPhp / latest) * 100 : 0;
+    return { forecast, latest, diffPhp, diffPct };
+  }, [showingMyBasket, myBasketData, budgetResult]);
+
   const allocationSegments = useMemo(() => {
-    if (!budgetResult || budgetResult.budget_php <= 0) return [];
+    if (!budgetResult) return [];
+    const denom = Math.max(budgetResult.budget_php, activeTotals.forecast);
+    if (denom <= 0) return [];
     const byCat: Record<string, number> = {};
-    for (const row of budgetResult.suggested_basket) {
-      const cat = catalogMap[row.ticker]?.category ?? "Fruits & Staples";
-      byCat[cat] = (byCat[cat] ?? 0) + row.forecast_cost;
+    for (const row of activeRows) {
+      byCat[row.category] = (byCat[row.category] ?? 0) + row.forecast_cost;
     }
     const segs = Object.entries(byCat).map(([category, amount]) => ({
       label: category,
       amount,
-      pct: (amount / budgetResult.budget_php) * 100,
+      pct: (amount / denom) * 100,
       color: getCategoryPalette(category).fg,
     }));
-    if (budgetResult.remaining_php > 0.01) {
+    const unused = budgetResult.budget_php - activeTotals.forecast;
+    if (unused > 0.01) {
       segs.push({
-        label: "Change Left",
-        amount: budgetResult.remaining_php,
-        pct: (budgetResult.remaining_php / budgetResult.budget_php) * 100,
+        label: "Unused Budget",
+        amount: unused,
+        pct: (unused / denom) * 100,
         color: "#D6CFC0",
       });
     }
     return segs;
-  }, [budgetResult, catalogMap]);
+  }, [budgetResult, activeRows, activeTotals.forecast]);
 
   const filteredPurchasingPower = useMemo(() => {
     if (!budgetResult) return [];
@@ -140,17 +204,24 @@ export function BasketBudget({
     onLoadSuggested(next);
   };
 
-  const handleCopySuggested = async () => {
-    if (!budgetResult || budgetResult.suggested_basket.length === 0) return;
+  const handleCopyList = async () => {
+    if (!budgetResult || activeRows.length === 0) return;
     try {
-      const lines = budgetResult.suggested_basket.map(
+      const title = showingMyBasket ? "My Basket" : "Suggested Staple Basket";
+      const lines = activeRows.map(
         (r) => `- ${r.qty} ${r.unit} ${r.name}: ${formatPhp(r.forecast_cost)}`,
       );
+      const diffLabel = `${formatSignedPhp(activeTotals.diffPhp)} (${formatSignedPct(activeTotals.diffPct)})`;
+      const unused = budgetResult.budget_php - activeTotals.forecast;
+      const budgetNote =
+        unused >= -0.01
+          ? `Unused budget: ${formatPhp(Math.max(0, unused))}`
+          : `Over budget by: ${formatPhp(Math.abs(unused))}`;
       const text = [
-        `Bantay Presyo Palengke List (${budgetResult.market.name}, ${budgetResult.forecast_label})`,
+        `Bantay Presyo ${title} (${budgetResult.market.name}, ${budgetResult.forecast_label})`,
         `Budget: ${formatPhp(budgetResult.budget_php)}`,
         ...lines,
-        `Total: ${formatPhp(budgetResult.suggested_total)} | Change left: ${formatPhp(budgetResult.remaining_php)}`,
+        `Total: ${formatPhp(activeTotals.forecast)} | Est. price change: ${diffLabel} | ${budgetNote}`,
       ].join("\n");
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -198,14 +269,16 @@ export function BasketBudget({
           </div>
           <div className="flex flex-wrap gap-2">
             {BUDGET_PRESETS.map((preset) => {
-              const active = Number(budgetInput) === preset;
               return (
                 <button
                   key={preset}
                   type="button"
-                  onClick={() => setBudgetInput(String(preset))}
+                  onClick={() => {
+                    setBudgetInput(String(preset));
+                    setBasketView("suggested");
+                  }}
                   className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold tabular-nums transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
-                    active
+                    !showingMyBasket && Number(budgetInput) === preset
                       ? "bg-[var(--brand)] text-white"
                       : "bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
                   }`}
@@ -217,14 +290,17 @@ export function BasketBudget({
             {basketTotal !== undefined && basketTotal > 0 && (
               <button
                 type="button"
-                onClick={() => setBudgetInput(String(basketTotal))}
+                onClick={() => {
+                  setBudgetInput(String(basketTotal));
+                  setBasketView("basket");
+                }}
                 title={
                   basketCount > 0
-                    ? `Match your current basket total (${basketCount} items)`
-                    : "Match your current basket total"
+                    ? `View your current basket breakdown (${basketCount} items)`
+                    : "View your current basket breakdown"
                 }
                 className={`min-h-[44px] px-3.5 rounded-xl text-sm font-semibold tabular-nums inline-flex items-center gap-1.5 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
-                  Math.abs(Number(budgetInput) - basketTotal) < 0.01
+                  showingMyBasket && Math.abs(Number(budgetInput) - basketTotal) < 0.01
                     ? "bg-[var(--ink)] text-white shadow-xs"
                     : "bg-[var(--brand-soft)] border border-[var(--brand)]/25 text-[var(--brand)] hover:bg-[var(--brand)]/15"
                 }`}
@@ -253,24 +329,61 @@ export function BasketBudget({
             budgetLoading ? "opacity-60" : "opacity-100"
           }`}
         >
-          {/* Suggested Palengke Basket */}
+          {/* Basket Breakdown: User's My Basket OR Preset Suggested Staples */}
           <section className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 sm:p-5 space-y-4 flex flex-col">
-            <div className="flex items-start justify-between gap-2">
-              <div>
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-[var(--ink)]">
-                  Suggested Palengke Basket
+                  {showingMyBasket ? "Your Basket Breakdown" : "Suggested Staple Basket"}
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
-                  Fits inside {formatPhp(budgetResult.budget_php)} for {budgetResult.forecast_label}
+                  {showingMyBasket
+                    ? `${myBasketData.rows.length} items from your basket · ${budgetResult.forecast_label}`
+                    : `Preset staple mix within ${formatPhp(budgetResult.budget_php)} for ${budgetResult.forecast_label}`}
                 </p>
               </div>
-              <div className="text-right shrink-0">
-                <p className="text-[11px] text-[var(--muted)]">Change left</p>
-                <p className="text-base font-extrabold text-[var(--brand)] tabular-nums">
-                  {formatPhp(budgetResult.remaining_php)}
+              <div className="text-left sm:text-right shrink-0">
+                <p className="text-[11px] text-[var(--muted)]">Est. price change</p>
+                <p
+                  className={`text-base font-extrabold tabular-nums ${
+                    activeTotals.diffPct > 0
+                      ? "text-[var(--up)]"
+                      : activeTotals.diffPct < 0
+                        ? "text-[var(--down)]"
+                        : "text-[var(--ink)]"
+                  }`}
+                >
+                  {formatSignedPct(activeTotals.diffPct)}
                 </p>
               </div>
             </div>
+
+            {myBasketData.rows.length > 0 && (
+              <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 border border-[var(--border)] self-start">
+                <button
+                  type="button"
+                  onClick={() => setBasketView("basket")}
+                  className={`min-h-[32px] px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
+                    showingMyBasket
+                      ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
+                      : "text-[var(--muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  My Basket ({myBasketData.rows.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBasketView("suggested")}
+                  className={`min-h-[32px] px-3 rounded-md text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
+                    !showingMyBasket
+                      ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
+                      : "text-[var(--muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  Suggested
+                </button>
+              </div>
+            )}
 
             {allocationSegments.length > 0 && (
               <div className="space-y-2">
@@ -308,7 +421,7 @@ export function BasketBudget({
               </div>
             )}
 
-            {budgetResult.suggested_basket.length === 0 ? (
+            {activeRows.length === 0 ? (
               <p className="rounded-xl bg-[var(--bg-surface)] p-4 text-sm text-[var(--muted)]">
                 Budget is too small for a minimum staple pack at forecast prices. Check individual purchasing power on the right.
               </p>
@@ -324,13 +437,13 @@ export function BasketBudget({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border)]">
-                      {budgetResult.suggested_basket.map((row) => (
+                      {activeRows.map((row) => (
                         <tr key={row.ticker} className="transition-colors duration-150 hover:bg-[var(--bg-surface)]/70">
                           <td className="py-2.5 pr-2">
                             <div className="flex items-center gap-2.5">
                               <CommodityIcon
                                 ticker={row.ticker}
-                                category={catalogMap[row.ticker]?.category ?? "Fruits & Staples"}
+                                category={row.category}
                                 size="sm"
                               />
                               <div>
@@ -353,49 +466,78 @@ export function BasketBudget({
                   </table>
                 </div>
 
-                <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-3.5 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs text-[var(--muted)]">
-                      Forecast total ({budgetResult.forecast_label})
-                    </p>
-                    <p className="text-xl font-extrabold tabular-nums">
-                      {formatPhp(budgetResult.suggested_total)}
-                    </p>
+                <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs text-[var(--muted)]">
+                        Forecast total ({budgetResult.forecast_label})
+                      </p>
+                      <p className="text-xl font-extrabold tabular-nums">
+                        {formatPhp(activeTotals.forecast)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-[var(--muted)]">
+                        Same basket now
+                      </p>
+                      <p className="text-sm font-semibold tabular-nums">
+                        {formatPhp(activeTotals.latest)}{" "}
+                        <span
+                          className={
+                            activeTotals.diffPhp > 0
+                              ? "text-[var(--up)]"
+                              : activeTotals.diffPhp < 0
+                                ? "text-[var(--down)]"
+                                : "text-[var(--muted)]"
+                          }
+                        >
+                          ({formatSignedPhp(activeTotals.diffPhp)})
+                        </span>
+                      </p>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xs text-[var(--muted)]">
-                      Same basket now
-                    </p>
-                    <p className="text-sm font-semibold tabular-nums">
-                      {formatPhp(budgetResult.suggested_latest_total)}{" "}
-                      <span
-                        className={
-                          budgetResult.suggested_diff_php > 0
-                            ? "text-[var(--up)]"
-                            : budgetResult.suggested_diff_php < 0
-                              ? "text-[var(--down)]"
-                              : "text-[var(--muted)]"
-                        }
-                      >
-                        ({formatSignedPhp(budgetResult.suggested_diff_php)})
-                      </span>
-                    </p>
+                  <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[var(--muted)]">
+                      {budgetResult.budget_php - activeTotals.forecast >= -0.01
+                        ? "Unused budget"
+                        : "Over entered budget"}
+                    </span>
+                    <span
+                      className={`font-bold tabular-nums ${
+                        budgetResult.budget_php - activeTotals.forecast >= -0.01
+                          ? "text-[var(--ink)]"
+                          : "text-[var(--up)]"
+                      }`}
+                    >
+                      {formatPhp(Math.abs(budgetResult.budget_php - activeTotals.forecast))}
+                    </span>
                   </div>
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-2">
+                  {showingMyBasket ? (
+                    <button
+                      type="button"
+                      onClick={onOpenBasket}
+                      className="flex-1 min-h-[44px] rounded-xl bg-[var(--ink)] text-white text-sm font-semibold hover:bg-[#1e312b] inline-flex items-center justify-center gap-2 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer"
+                    >
+                      <ShoppingBasket className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+                      Edit in Basket
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleLoadIntoBasket}
+                      className="flex-1 min-h-[44px] rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] inline-flex items-center justify-center gap-2 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer"
+                    >
+                      <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
+                      Load into Basket
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={handleLoadIntoBasket}
-                    className="flex-1 min-h-[44px] rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] inline-flex items-center justify-center gap-2 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer"
-                  >
-                    <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
-                    Load into Basket
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopySuggested}
+                    onClick={handleCopyList}
                     className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1.5 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer"
                   >
                     {copied ? (
