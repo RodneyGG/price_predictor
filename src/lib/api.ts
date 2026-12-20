@@ -1,0 +1,97 @@
+import type {
+  BasketResponse,
+  BudgetResponse,
+  HealthResponse,
+  HistoryResponse,
+  MarketsResponse,
+  MetricsResponse,
+  PricesResponse,
+} from "./types";
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...init?.headers,
+    },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const errBody = await res.json();
+      if (typeof errBody?.detail === "string") {
+        detail = errBody.detail;
+      }
+    } catch {
+      // keep default detail
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return apiFetch("/api/py/health");
+}
+
+export function fetchMarkets(): Promise<MarketsResponse> {
+  return apiFetch("/api/py/markets");
+}
+
+export function fetchPrices(marketId: string): Promise<PricesResponse> {
+  const params = new URLSearchParams({ market_id: marketId });
+  return apiFetch(`/api/py/prices?${params.toString()}`);
+}
+
+export function fetchHistory(
+  marketId: string,
+  ticker: string,
+): Promise<HistoryResponse> {
+  const params = new URLSearchParams({ market_id: marketId, ticker });
+  return apiFetch(`/api/py/history?${params.toString()}`);
+}
+
+export function estimateBasket(
+  marketId: string,
+  items: { ticker: string; qty: number }[],
+): Promise<BasketResponse> {
+  return apiFetch("/api/py/basket", {
+    method: "POST",
+    body: JSON.stringify({ market_id: marketId, items }),
+  });
+}
+
+export function estimateBudget(
+  marketId: string,
+  budgetPhp: number,
+): Promise<BudgetResponse> {
+  return apiFetch("/api/py/budget", {
+    method: "POST",
+    body: JSON.stringify({ market_id: marketId, budget_php: budgetPhp }),
+  });
+}
+
+export function fetchMetrics(): Promise<MetricsResponse> {
+  return apiFetch("/api/py/metrics");
+}
+
+export function formatPhp(amount: number): string {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
+export function formatSignedPhp(amount: number): string {
+  const sign = amount > 0 ? "+" : amount < 0 ? "-" : "";
+  return `${sign}${formatPhp(Math.abs(amount))}`;
+}
+
+export function formatSignedPct(pct: number): string {
+  const sign = pct > 0 ? "+" : "";
+  return `${sign}${pct.toFixed(1)}%`;
+}
