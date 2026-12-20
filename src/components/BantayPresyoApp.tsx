@@ -5,11 +5,12 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronLeft,
+  ExternalLink,
   ShoppingBasket,
   Tag,
   Wallet,
 } from "lucide-react";
-import { fetchMarkets, fetchPrices, formatPhp } from "@/lib/api";
+import { COLAB_NOTEBOOK_URL, fetchMarkets, fetchPrices, formatPhp } from "@/lib/api";
 import type { Market, PriceItem, PricesResponse } from "@/lib/types";
 import { BasketBudget } from "./BasketBudget";
 import { BasketDrawer } from "./BasketDrawer";
@@ -57,15 +58,19 @@ export function BantayPresyoApp() {
   const [basket, setBasket] = useState<Record<string, number>>(DEFAULT_BASKET);
   const [basketHydrated, setBasketHydrated] = useState(false);
   const [trendTicker, setTrendTicker] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toastText, setToastText] = useState<string>("");
+  const [toastVisible, setToastVisible] = useState(false);
 
-  const showToast = (msg: string) => setToast(msg);
+  const showToast = (msg: string) => {
+    setToastText(msg);
+    setToastVisible(true);
+  };
 
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2200);
+    if (!toastVisible) return;
+    const t = setTimeout(() => setToastVisible(false), 2200);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toastVisible, toastText]);
 
   // Hydrate basket from localStorage
   useEffect(() => {
@@ -237,7 +242,7 @@ export function BantayPresyoApp() {
         <div className="h-1 w-full bg-gradient-to-r from-[#0F6E56] via-[#1B8A6B] to-[#F2B84B]" aria-hidden="true" />
         {loading && prices && (
           <div className="h-0.5 w-full bg-[var(--brand-soft)] overflow-hidden" aria-hidden="true">
-            <div className="h-full w-1/3 bg-[var(--brand)] animate-pulse rounded-full" />
+            <div className="h-full w-1/3 bg-[var(--brand)] rounded-full animate-progress-slide" />
           </div>
         )}
 
@@ -271,7 +276,7 @@ export function BantayPresyoApp() {
                   key={id}
                   type="button"
                   onClick={() => setTab(id)}
-                  className={`min-h-[36px] px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`min-h-[36px] px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                     active
                       ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
                       : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -297,12 +302,15 @@ export function BantayPresyoApp() {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={`Open shopping basket (${basketSummary.count} items)`}
-              className="lg:hidden min-w-[42px] min-h-[42px] px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)] hover:border-[var(--brand)]/50 hover:text-[var(--brand)] inline-flex items-center justify-center gap-1.5 text-sm font-bold transition-colors shrink-0 cursor-pointer"
+              className="lg:hidden min-w-[42px] min-h-[42px] px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)] hover:border-[var(--brand)]/50 hover:text-[var(--brand)] inline-flex items-center justify-center gap-1.5 text-sm font-bold transition-all duration-200 ease-fluid active:scale-[0.97] shrink-0 cursor-pointer"
             >
               <span className="relative inline-flex">
                 <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
                 {basketSummary.count > 0 && (
-                  <span className="absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand)] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
+                  <span
+                    key={basketSummary.count}
+                    className="absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand)] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center animate-badge-pop"
+                  >
                     {basketSummary.count}
                   </span>
                 )}
@@ -321,45 +329,60 @@ export function BantayPresyoApp() {
         )}
 
         {tab === "accuracy" ? (
-          <ModelAccuracy />
+          <div key="accuracy" className="animate-tab-enter">
+            <ModelAccuracy />
+          </div>
         ) : loading && !prices ? (
           <PriceBoardSkeleton />
         ) : prices ? (
           tab === "board" ? (
-            <PriceBoard
-              data={prices}
-              basketTickers={basket}
-              onToggleBasket={handleToggleBasket}
-              onUpdateQty={handleUpdateQty}
-              onRemoveItem={handleRemoveItem}
-              onQuickBudget={handleQuickBudget}
-              onOpenTrend={(t) => setTrendTicker(t)}
-            />
+            <div key="board" className="animate-tab-enter">
+              <PriceBoard
+                data={prices}
+                basketTickers={basket}
+                onToggleBasket={handleToggleBasket}
+                onUpdateQty={handleUpdateQty}
+                onRemoveItem={handleRemoveItem}
+                onQuickBudget={handleQuickBudget}
+                onOpenTrend={(t) => setTrendTicker(t)}
+              />
+            </div>
           ) : (
-            <BasketBudget
-              marketId={selectedMarketId}
-              itemsCatalog={prices.items}
-              initialBudget={quickBudget}
-              onLoadSuggested={handleLoadSuggested}
-              onNotify={showToast}
-            />
+            <div key="basket" className="animate-tab-enter">
+              <BasketBudget
+                marketId={selectedMarketId}
+                itemsCatalog={prices.items}
+                initialBudget={quickBudget}
+                onLoadSuggested={handleLoadSuggested}
+                onNotify={showToast}
+              />
+            </div>
           )
         ) : null}
       </main>
 
       {/* Desktop Right-Edge Pop-Up Basket Tab (single basket trigger on desktop) */}
-      {prices && !drawerOpen && (
+      {prices && (
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
+          aria-hidden={drawerOpen}
+          tabIndex={drawerOpen ? -1 : 0}
           aria-label={`Open basket tab (${basketSummary.count} items, ${formatPhp(basketSummary.forecastTotal)})`}
-          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 rounded-l-2xl bg-[var(--ink)] text-white px-3 py-3.5 shadow-xl border border-r-0 border-white/10 hover:bg-[var(--brand)] hover:pr-4 transition-all cursor-pointer"
+          className={`hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 rounded-l-2xl bg-[var(--ink)] text-white px-3 py-3.5 shadow-xl border border-r-0 border-white/10 hover:bg-[var(--brand)] transition-all duration-300 ease-fluid will-change-transform cursor-pointer ${
+            drawerOpen
+              ? "translate-x-full opacity-0 pointer-events-none"
+              : "translate-x-0 opacity-100 hover:-translate-x-0.5"
+          }`}
         >
           <ChevronLeft className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
           <span className="relative inline-flex">
             <ShoppingBasket className="w-5 h-5" aria-hidden="true" />
             {basketSummary.count > 0 && (
-              <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-[var(--ink)] text-[10px] font-extrabold tabular-nums inline-flex items-center justify-center">
+              <span
+                key={basketSummary.count}
+                className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-[var(--ink)] text-[10px] font-extrabold tabular-nums inline-flex items-center justify-center animate-badge-pop"
+              >
                 {basketSummary.count}
               </span>
             )}
@@ -393,16 +416,19 @@ export function BantayPresyoApp() {
       )}
 
       {/* Toast Notification (always above drawers/modals) */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-[80] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
-        >
-          <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
-          {toast}
-        </div>
-      )}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-hidden={!toastVisible}
+        className={`fixed top-20 left-1/2 -translate-x-1/2 z-[80] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap transition-all duration-300 ease-fluid pointer-events-none ${
+          toastVisible
+            ? "opacity-100 translate-y-0 scale-100"
+            : "opacity-0 -translate-y-3 scale-95"
+        }`}
+      >
+        <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+        {toastText}
+      </div>
 
       {/* Grounded 3-Column Footer */}
       <footer className="border-t border-[var(--border)] bg-[var(--bg-card)] mt-auto">
@@ -469,6 +495,15 @@ export function BantayPresyoApp() {
               <p className="text-xs text-[var(--muted)] leading-relaxed">
                 World Bank Philippines RTFP (<span className="font-medium text-[var(--ink)]">PHL_2021_RTFP_v02_M</span>) · 109 markets · 32 food commodities. Powered by Linear Regression &amp; Decision Tree forecasts.
               </p>
+              <a
+                href={COLAB_NOTEBOOK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand)] hover:underline"
+              >
+                <span>Open Colab Notebook</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
             </div>
           </div>
 
@@ -492,12 +527,12 @@ export function BantayPresyoApp() {
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
-                className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                   active ? "text-[var(--brand)]" : "text-[var(--muted)]"
                 }`}
               >
                 <span
-                  className={`px-3 py-1 rounded-full transition-colors ${
+                  className={`px-3 py-1 rounded-full transition-all duration-200 ease-fluid ${
                     active ? "bg-[var(--brand-soft)]" : ""
                   }`}
                 >

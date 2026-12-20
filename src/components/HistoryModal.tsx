@@ -63,7 +63,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     };
   }, [marketId, ticker]);
 
-  if (!ticker) return null;
+  const open = Boolean(ticker);
 
   const renderChart = (res: HistoryResponse) => {
     const slots: ChartSlot[] = [
@@ -160,7 +160,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     return (
       <div className="space-y-2.5">
         {/* Interactive Hover Readout Strip */}
-        <div className="min-h-[42px] rounded-xl bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+        <div className="min-h-[42px] rounded-xl bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm transition-colors duration-150">
           {activeSlot ? (
             <>
               <div className="flex items-center gap-2">
@@ -359,15 +359,22 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4"
+      aria-hidden={!open}
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
+        open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
+      }`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={open}
       aria-label="Price trend details"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto pb-safe">
+      <div
+        className={`w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto pb-safe transition-all duration-300 ease-fluid will-change-transform ${
+          open ? "translate-y-0 sm:scale-100 opacity-100" : "translate-y-8 sm:translate-y-3 sm:scale-[0.96] opacity-0"
+        }`}
+      >
         <div className="flex items-start justify-between gap-4 mb-4">
           <div className="flex items-start gap-3">
             {data && (
@@ -395,7 +402,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close trend dialog"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink)] transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink)] transition-all duration-150 active:scale-95 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>

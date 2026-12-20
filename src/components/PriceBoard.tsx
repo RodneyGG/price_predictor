@@ -126,7 +126,7 @@ export function PriceBoard({
             <button
               type="button"
               onClick={() => onQuickBudget(500)}
-              className="flex-1 sm:flex-initial min-h-[42px] px-4 rounded-xl bg-[var(--brand)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[42px] px-4 rounded-xl bg-[var(--brand)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--brand-hover)] hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all duration-200 ease-fluid whitespace-nowrap cursor-pointer"
             >
               <Wallet className="w-4 h-4" aria-hidden="true" />
               Worth of ₱500
@@ -135,7 +135,7 @@ export function PriceBoard({
             <button
               type="button"
               onClick={() => onQuickBudget(1000)}
-              className="flex-1 sm:flex-initial min-h-[42px] px-4 rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] border border-[var(--brand)]/20 text-xs sm:text-sm font-semibold hover:bg-[var(--brand)]/15 active:opacity-90 inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+              className="flex-1 sm:flex-initial min-h-[42px] px-4 rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] border border-[var(--brand)]/20 text-xs sm:text-sm font-semibold hover:bg-[var(--brand)]/15 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all duration-200 ease-fluid whitespace-nowrap cursor-pointer"
             >
               Worth of ₱1,000
             </button>
@@ -149,7 +149,7 @@ export function PriceBoard({
               <button
                 type="button"
                 onClick={() => onOpenTrend(topDrop.ticker)}
-                className="rounded-xl bg-[var(--down-soft)]/70 border border-[var(--down)]/20 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:border-[var(--down)]/40 active:opacity-90 transition-colors cursor-pointer"
+                className="rounded-xl bg-[var(--down-soft)]/70 border border-[var(--down)]/20 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:border-[var(--down)]/40 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] transition-all duration-200 ease-fluid cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <CommodityIcon ticker={topDrop.ticker} category={topDrop.category} size="sm" />
@@ -173,7 +173,7 @@ export function PriceBoard({
               <button
                 type="button"
                 onClick={() => onOpenTrend(topHike.ticker)}
-                className="rounded-xl bg-[var(--up-soft)]/70 border border-[var(--up)]/20 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:border-[var(--up)]/40 active:opacity-90 transition-colors cursor-pointer"
+                className="rounded-xl bg-[var(--up-soft)]/70 border border-[var(--up)]/20 px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:border-[var(--up)]/40 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] transition-all duration-200 ease-fluid cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <CommodityIcon ticker={topHike.ticker} category={topHike.category} size="sm" />
@@ -227,7 +227,7 @@ export function PriceBoard({
                   key={key}
                   type="button"
                   onClick={() => setDirection(key)}
-                  className={`flex-1 sm:flex-initial min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`flex-1 sm:flex-initial min-h-[32px] px-3 rounded-lg text-xs font-semibold transition-all duration-200 ease-fluid active:scale-95 cursor-pointer ${
                     direction === key
                       ? "bg-[var(--bg-card)] text-[var(--ink)] shadow-xs"
                       : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -267,7 +267,7 @@ export function PriceBoard({
                     ? { backgroundColor: palette.bg, color: palette.fg, borderColor: `${palette.fg}45` }
                     : undefined
                 }
-                className={`min-h-[36px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shrink-0 cursor-pointer border ${
+                className={`min-h-[36px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all duration-200 ease-fluid active:scale-95 shrink-0 cursor-pointer border ${
                   active
                     ? cat === "All"
                       ? "bg-[var(--brand)] text-white border-[var(--brand)]"
@@ -328,7 +328,7 @@ export function PriceBoard({
             return (
               <article
                 key={item.ticker}
-                className={`rounded-2xl bg-[var(--bg-card)] border shadow-xs hover:shadow-sm p-4 flex flex-col justify-between gap-3 transition-all ${
+                className={`rounded-2xl bg-[var(--bg-card)] border shadow-xs hover:shadow-md hover:-translate-y-0.5 p-4 flex flex-col justify-between gap-3 transition-all duration-250 ease-fluid ${
                   inBasket
                     ? "border-[var(--brand)]/45 ring-1 ring-[var(--brand)]/10"
                     : "border-[var(--border)] hover:border-[var(--brand)]/35"
@@ -341,7 +341,9 @@ export function PriceBoard({
                     onClick={() => onOpenTrend(item.ticker)}
                     className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer"
                   >
-                    <CommodityIcon ticker={item.ticker} category={item.category} />
+                    <span className="shrink-0 inline-flex transition-transform duration-200 ease-fluid group-hover:scale-105">
+                      <CommodityIcon ticker={item.ticker} category={item.category} />
+                    </span>
                     <div className="min-w-0">
                       <h2 className="text-[15px] font-bold text-[var(--ink)] group-hover:text-[var(--brand)] leading-snug truncate transition-colors">
                         {item.name}
@@ -388,15 +390,15 @@ export function PriceBoard({
                       aria-hidden="true"
                     >
                       <div
-                        className="absolute top-0 bottom-0 rounded-full bg-[var(--brand)]/25"
+                        className="absolute top-0 bottom-0 rounded-full bg-[var(--brand)]/25 transition-all duration-500 ease-fluid"
                         style={{ left: `${bandLeft}%`, width: `${bandWidth}%` }}
                       />
                       <span
-                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1 h-2.5 rounded-full bg-[var(--ink)]/65"
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1 h-2.5 rounded-full bg-[var(--ink)]/65 transition-all duration-500 ease-fluid"
                         style={{ left: `${latestPct}%` }}
                       />
                       <span
-                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[var(--brand)] border-2 border-white shadow-xs"
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[var(--brand)] border-2 border-white shadow-xs transition-all duration-500 ease-fluid"
                         style={{ left: `${forecastPct}%` }}
                       />
                     </div>
@@ -418,7 +420,7 @@ export function PriceBoard({
                             onUpdateQty(item.ticker, Math.max(0, Number((qty - step).toFixed(2))))
                           }
                           aria-label={`Decrease quantity of ${item.name}`}
-                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                         >
                           <Minus className="w-4 h-4" />
                         </button>
@@ -429,7 +431,7 @@ export function PriceBoard({
                           type="button"
                           onClick={() => onUpdateQty(item.ticker, Number((qty + step).toFixed(2)))}
                           aria-label={`Increase quantity of ${item.name}`}
-                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                          className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                         >
                           <Plus className="w-4 h-4" />
                         </button>
@@ -439,7 +441,7 @@ export function PriceBoard({
                         onClick={() => onRemoveItem(item.ticker)}
                         aria-label={`Remove ${item.name} from basket`}
                         title="Remove from basket"
-                        className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--muted)] hover:bg-[var(--up-soft)] hover:text-[var(--up)] hover:border-[var(--up)]/35 active:opacity-90 transition-colors cursor-pointer"
+                        className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--muted)] hover:bg-[var(--up-soft)] hover:text-[var(--up)] hover:border-[var(--up)]/35 transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -448,7 +450,7 @@ export function PriceBoard({
                     <button
                       type="button"
                       onClick={() => onToggleBasket(item)}
-                      className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 transition-colors cursor-pointer"
+                      className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand)] text-white text-xs sm:text-sm font-semibold hover:bg-[var(--brand-hover)] transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                     >
                       <Plus className="w-4 h-4" aria-hidden="true" /> Add to Basket
                     </button>
@@ -459,7 +461,7 @@ export function PriceBoard({
                     onClick={() => onOpenTrend(item.ticker)}
                     aria-label={`View 24-month trend for ${item.name}`}
                     title="24-Month Trend"
-                    className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] active:opacity-90 transition-colors cursor-pointer"
+                    className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                   >
                     <LineChart className="w-4 h-4" aria-hidden="true" />
                   </button>

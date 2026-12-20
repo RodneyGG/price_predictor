@@ -114,19 +114,24 @@ export function BasketDrawer({
     }
   };
 
-  if (!open) return null;
-
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px]"
+      aria-hidden={!open}
+      className={`fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px] transition-[opacity,visibility] duration-300 ease-fluid ${
+        open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
+      }`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={open}
       aria-label="Shopping basket drawer"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="w-full max-w-md h-full bg-[var(--bg-card)] border-l border-[var(--border)] shadow-2xl flex flex-col animate-slide-in-right">
+      <aside
+        className={`w-full max-w-md h-full bg-[var(--bg-card)] border-l border-[var(--border)] shadow-2xl flex flex-col transition-transform duration-300 ease-fluid will-change-transform ${
+          open ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
         {/* Drawer Header */}
         <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -146,7 +151,7 @@ export function BasketDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close basket drawer"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -189,7 +194,7 @@ export function BasketDrawer({
               <button
                 type="button"
                 onClick={onResetSample}
-                className="min-h-[44px] px-5 rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-5 rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] inline-flex items-center gap-2 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 Load Sample Basket
@@ -237,7 +242,7 @@ export function BasketDrawer({
                           type="button"
                           onClick={() => onUpdateQty(meta.ticker, Math.max(0, Number((qty - step).toFixed(2))))}
                           aria-label={`Decrease quantity of ${meta.name}`}
-                          className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-l-xl hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-l-xl hover:bg-[var(--bg-subtle)] transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -248,7 +253,7 @@ export function BasketDrawer({
                           type="button"
                           onClick={() => onUpdateQty(meta.ticker, Number((qty + step).toFixed(2)))}
                           aria-label={`Increase quantity of ${meta.name}`}
-                          className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-r-xl hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-r-xl hover:bg-[var(--bg-subtle)] transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -258,7 +263,7 @@ export function BasketDrawer({
                         type="button"
                         onClick={() => onRemoveItem(meta.ticker)}
                         aria-label={`Remove ${meta.name} from basket`}
-                        className="min-h-[38px] px-2.5 rounded-xl border border-[var(--border)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--up)] hover:bg-[var(--up-soft)] hover:border-[var(--up)]/35 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                        className="min-h-[38px] px-2.5 rounded-xl border border-[var(--border)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--up)] hover:bg-[var(--up-soft)] hover:border-[var(--up)]/35 inline-flex items-center gap-1 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Remove
                       </button>
@@ -277,7 +282,7 @@ export function BasketDrawer({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1 cursor-pointer"
+                className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
               >
                 {copied ? (
                   <>
@@ -292,14 +297,14 @@ export function BasketDrawer({
               <button
                 type="button"
                 onClick={onResetSample}
-                className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1 cursor-pointer"
+                className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> Sample
               </button>
               <button
                 type="button"
                 onClick={onClearBasket}
-                className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--up)] hover:bg-[var(--up-soft)] hover:border-[var(--up)]/35 inline-flex items-center justify-center gap-1 cursor-pointer"
+                className="min-h-[40px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-xs font-semibold text-[var(--muted)] hover:text-[var(--up)] hover:bg-[var(--up-soft)] hover:border-[var(--up)]/35 inline-flex items-center justify-center gap-1 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> Clear
               </button>
@@ -312,7 +317,7 @@ export function BasketDrawer({
               onClose();
               onOpenBudget();
             }}
-            className="w-full min-h-[46px] rounded-xl bg-[var(--ink)] text-white text-sm font-bold hover:bg-[#1e312b] active:opacity-95 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="w-full min-h-[46px] rounded-xl bg-[var(--ink)] text-white text-sm font-bold hover:bg-[#1e312b] active:opacity-95 inline-flex items-center justify-center gap-2 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
           >
             <Wallet className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
             Check Budget Worth (₱)

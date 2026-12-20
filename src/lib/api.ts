@@ -8,6 +8,9 @@ import type {
   PricesResponse,
 } from "./types";
 
+export const COLAB_NOTEBOOK_URL =
+  "https://colab.research.google.com/drive/1hp0FUTqtByFLKuIesMDO9QkK5Tpq0_Pq?usp=sharing";
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
