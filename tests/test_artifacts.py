@@ -30,6 +30,9 @@ def test_all_artifacts_exist_and_respect_contract() -> None:
     assert manifest["commodity_count"] == 32
     assert len(markets) == 109
     assert len(commodities) == 32
+    categories = {c["category"] for c in commodities}
+    assert "Meat, Poultry & Eggs" in categories
+    assert "Meat & Poultry" not in categories
 
     market_ids = {m["geo_id"] for m in markets}
     assert manifest["default_market_id"] in market_ids
@@ -63,6 +66,8 @@ def test_all_artifacts_exist_and_respect_contract() -> None:
     assert len(metrics["commodities"]) == 32
     assert all(c["upgraded_method"] in allowed_methods for c in metrics["commodities"])
     assert len(metrics["bulacan_rice_trace"]) > 10
+    assert len(metrics["rice_trace_months"]) > 10
+    assert len(metrics["rice_traces"]) == 109
 
 
 def test_total_artifact_bundle_size_under_vercel_budget() -> None:

@@ -19,18 +19,22 @@ import { CategoryIcon, CommodityIcon, getCategoryPalette } from "./Icons";
 const CATEGORIES = [
   "All",
   "Grains",
-  "Meat & Poultry",
+  "Meat, Poultry & Eggs",
   "Fish & Seafood",
   "Vegetables",
   "Fruits & Staples",
 ];
 
-type SortKey = "name" | "rise" | "drop" | "price_desc";
+const KG_STEPS = [0.25, 0.5, 1];
+
+type SortKey = "name" | "name_desc" | "price_asc" | "price_desc" | "drop" | "rise";
 type DirectionFilter = "all" | "drop" | "rise";
 
 interface PriceBoardProps {
   data: PricesResponse;
   basketTickers: Record<string, number>;
+  kgStep: number;
+  onChangeKgStep: (step: number) => void;
   onToggleBasket: (item: PriceItem) => void;
   onUpdateQty: (ticker: string, qty: number) => void;
   onRemoveItem: (ticker: string) => void;
@@ -41,6 +45,8 @@ interface PriceBoardProps {
 export function PriceBoard({
   data,
   basketTickers,
+  kgStep,
+  onChangeKgStep,
   onToggleBasket,
   onUpdateQty,
   onRemoveItem,
@@ -86,8 +92,10 @@ export function PriceBoard({
 
     const sorted = [...list];
     sorted.sort((a, b) => {
+      if (sortBy === "name_desc") return b.name.localeCompare(a.name);
       if (sortBy === "rise") return b.pct_change - a.pct_change;
       if (sortBy === "drop") return a.pct_change - b.pct_change;
+      if (sortBy === "price_asc") return a.forecast - b.forecast;
       if (sortBy === "price_desc") return b.forecast - a.forecast;
       return a.name.localeCompare(b.name);
     });
@@ -245,9 +253,11 @@ export function PriceBoard({
               className="min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs sm:text-sm font-medium text-[var(--ink)] shrink-0"
             >
               <option value="name">Name (A–Z)</option>
-              <option value="rise">Biggest Hike</option>
-              <option value="drop">Biggest Drop</option>
+              <option value="name_desc">Name (Z–A)</option>
+              <option value="price_asc">Lowest Price</option>
               <option value="price_desc">Highest Price</option>
+              <option value="drop">Biggest Drop</option>
+              <option value="rise">Biggest Hike</option>
             </select>
           </div>
         </div>
@@ -288,6 +298,47 @@ export function PriceBoard({
             );
           })}
         </div>
+
+        {/* Range-bar Legend & Kg Step Control */}
+        <div className="pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-[var(--muted)]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold text-[var(--ink)]">Price bar guide:</span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-1 h-2.5 rounded-full bg-[var(--ink)]/65 inline-block" aria-hidden="true" />
+              Now
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--brand)] border border-white shadow-xs inline-block" aria-hidden="true" />
+              Forecast
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-4 h-1.5 rounded-full bg-[var(--brand)]/30 inline-block" aria-hidden="true" />
+              Expected low–high
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-1.5">
+            <span className="font-semibold text-[var(--ink)]">Qty step:</span>
+            <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 border border-[var(--border)]">
+              {KG_STEPS.map((s) => {
+                const active = kgStep === s;
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => onChangeKgStep(s)}
+                    className={`min-h-[26px] px-2 rounded-md text-[11px] font-semibold tabular-nums transition-all duration-150 cursor-pointer ${
+                      active
+                        ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
+                        : "text-[var(--muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {s} kg
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Commodity Price Grid */}
@@ -315,7 +366,7 @@ export function PriceBoard({
             const inBasket = qty > 0;
             const isUp = item.delta > 0;
             const isDown = item.delta < 0;
-            const step = item.unit === "piece" ? 1 : 0.5;
+            const step = item.unit === "piece" ? 1 : kgStep;
 
             const meterMin = Math.min(item.low, item.latest);
             const meterMax = Math.max(item.high, item.latest);
@@ -384,7 +435,13 @@ export function PriceBoard({
                     </p>
                   </div>
 
-                  <div className="space-y-1">
+                  <div
+                    className="space-y-1"
+                    title="Dark tick = current price, green dot = next-month forecast, shaded bar = expected low–high range"
+                  >
+                    <div className="flex items-center justify-between text-[11px] text-[var(--muted)]">
+                      <span>Expected range</span>
+                    </div>
                     <div
                       className="relative h-1.5 rounded-full bg-[var(--bg-subtle)]"
                       aria-hidden="true"
@@ -419,7 +476,12 @@ export function PriceBoard({
                           onClick={() =>
                             onUpdateQty(item.ticker, Math.max(0, Number((qty - step).toFixed(2))))
                           }
-                          aria-label={`Decrease quantity of ${item.name}`}
+                          aria-label={
+                            qty <= step
+                              ? `Remove ${item.name} from basket`
+                              : `Decrease quantity of ${item.name} by ${step} ${item.unit}`
+                          }
+                          title={qty <= step ? "Removes item (with Undo)" : `Subtract ${step} ${item.unit}`}
                           className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                         >
                           <Minus className="w-4 h-4" />
