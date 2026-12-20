@@ -18,6 +18,12 @@ const CORE_STAPLE_TICKERS = new Set([
   "garlic",
 ]);
 
+const formatQty = (value: number) =>
+  value.toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 interface BasketBudgetProps {
   marketId: string;
   itemsCatalog: PriceItem[];
@@ -218,7 +224,7 @@ export function BasketBudget({
 
       {budgetResult && (
         <div
-          className={`grid grid-cols-1 lg:grid-cols-2 gap-5 transition-opacity duration-200 ease-fluid ${
+          className={`grid grid-cols-1 lg:grid-cols-2 lg:items-start gap-5 transition-opacity duration-200 ease-fluid ${
             budgetLoading ? "opacity-60" : "opacity-100"
           }`}
         >
@@ -311,7 +317,7 @@ export function BasketBudget({
                             </div>
                           </td>
                           <td className="py-2.5 px-2 text-right tabular-nums text-[var(--ink)] whitespace-nowrap">
-                            {row.qty} {row.unit}
+                            {row.qty.toLocaleString("en-PH", { maximumFractionDigits: 2 })} {row.unit}
                           </td>
                           <td className="py-2.5 pl-2 text-right font-semibold tabular-nums whitespace-nowrap">
                             {formatPhp(row.forecast_cost)}
@@ -385,19 +391,19 @@ export function BasketBudget({
           {/* Single-Item Purchasing Power */}
           <section className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 sm:p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-[var(--ink)]">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[var(--ink)] tabular-nums leading-snug">
                   What {formatPhp(budgetResult.budget_php)} Buys You
                 </h2>
                 <p className="text-xs text-[var(--muted)]">
                   Quantity affordable now vs. {budgetResult.forecast_label}
                 </p>
               </div>
-              <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 border border-[var(--border)] self-start">
+              <div className="inline-flex shrink-0 rounded-lg bg-[var(--bg-subtle)] p-0.5 border border-[var(--border)] self-start">
                 <button
                   type="button"
                   onClick={() => setPpFilter("staples")}
-                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
+                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                     ppFilter === "staples"
                       ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
                       : "text-[var(--muted)]"
@@ -408,7 +414,7 @@ export function BasketBudget({
                 <button
                   type="button"
                   onClick={() => setPpFilter("all")}
-                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
+                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold whitespace-nowrap transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                     ppFilter === "all"
                       ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
                       : "text-[var(--muted)]"
@@ -434,52 +440,68 @@ export function BasketBudget({
               />
             </div>
 
-            <div className="max-h-[440px] overflow-y-auto overflow-x-auto pr-1">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-[var(--bg-card)] z-10">
-                  <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--muted)]">
-                    <th className="py-2 pr-2 font-semibold">Commodity</th>
-                    <th className="py-2 px-2 font-semibold text-right">Now</th>
-                    <th className="py-2 px-2 font-semibold text-right">Next Mo</th>
-                    <th className="py-2 pl-2 font-semibold text-right">Diff</th>
+            <div className="max-h-[520px] overflow-y-auto overflow-x-auto -mx-1 px-1">
+              <table className="w-full text-xs sm:text-sm border-separate border-spacing-0">
+                <thead>
+                  <tr className="text-left text-xs text-[var(--muted)]">
+                    <th className="sticky top-0 z-10 bg-[var(--bg-card)] border-b border-[var(--border)] py-2 pr-2 font-semibold whitespace-nowrap">
+                      Commodity
+                    </th>
+                    <th className="sticky top-0 z-10 bg-[var(--bg-card)] border-b border-[var(--border)] py-2 px-2 font-semibold text-right whitespace-nowrap">
+                      Now
+                    </th>
+                    <th className="sticky top-0 z-10 bg-[var(--bg-card)] border-b border-[var(--border)] py-2 px-2 font-semibold text-right whitespace-nowrap">
+                      Next Mo
+                    </th>
+                    <th className="sticky top-0 z-10 bg-[var(--bg-card)] border-b border-[var(--border)] py-2 pl-2 font-semibold text-right whitespace-nowrap">
+                      Diff
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {filteredPurchasingPower.map((row) => (
-                    <tr key={row.ticker} className="transition-colors duration-150 hover:bg-[var(--bg-surface)]/70">
-                      <td className="py-2 pr-2">
-                        <div className="flex items-center gap-2.5">
-                          <CommodityIcon
-                            ticker={row.ticker}
-                            category={row.category}
-                            size="sm"
-                          />
-                          <div>
-                            <div className="font-medium text-[var(--ink)]">{row.name}</div>
-                            <div className="text-[11px] text-[var(--muted)]">{row.unit}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-2 px-2 text-right tabular-nums text-[var(--muted)]">
-                        {row.latest_qty_affordable.toFixed(2)}
-                      </td>
-                      <td className="py-2 px-2 text-right tabular-nums font-bold text-[var(--ink)]">
-                        {row.forecast_qty_affordable.toFixed(2)}
-                      </td>
-                      <td
-                        className={`py-2 pl-2 text-right tabular-nums font-semibold ${
-                          row.qty_diff < 0
-                            ? "text-[var(--up)]"
-                            : row.qty_diff > 0
-                              ? "text-[var(--down)]"
-                              : "text-[var(--muted)]"
-                        }`}
-                      >
-                        {row.qty_diff > 0 ? "+" : ""}
-                        {row.qty_diff.toFixed(2)}
+                <tbody className="[&_tr:not(:last-child)_td]:border-b [&_tr:not(:last-child)_td]:border-[var(--border)]">
+                  {filteredPurchasingPower.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-sm text-[var(--muted)]">
+                        No foods match &ldquo;{ppQuery}&rdquo;.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredPurchasingPower.map((row) => (
+                      <tr key={row.ticker} className="transition-colors duration-150 hover:bg-[var(--bg-surface)]/70">
+                        <td className="py-2 pr-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <CommodityIcon
+                              ticker={row.ticker}
+                              category={row.category}
+                              size="sm"
+                            />
+                            <div className="min-w-0 leading-tight">
+                              <div className="font-medium text-[var(--ink)]">{row.name}</div>
+                              <div className="text-[11px] text-[var(--muted)]">{row.unit}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums text-[var(--muted)] whitespace-nowrap">
+                          {formatQty(row.latest_qty_affordable)}
+                        </td>
+                        <td className="py-2 px-2 text-right tabular-nums font-bold text-[var(--ink)] whitespace-nowrap">
+                          {formatQty(row.forecast_qty_affordable)}
+                        </td>
+                        <td
+                          className={`py-2 pl-2 text-right tabular-nums font-semibold whitespace-nowrap ${
+                            row.qty_diff < 0
+                              ? "text-[var(--up)]"
+                              : row.qty_diff > 0
+                                ? "text-[var(--down)]"
+                                : "text-[var(--muted)]"
+                          }`}
+                        >
+                          {row.qty_diff > 0 ? "+" : row.qty_diff < 0 ? "-" : ""}
+                          {formatQty(Math.abs(row.qty_diff))}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
