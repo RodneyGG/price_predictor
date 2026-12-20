@@ -10,7 +10,7 @@ export interface PaletteStyle {
 
 const CATEGORY_PALETTES: Record<string, PaletteStyle> = {
   Grains: { bg: "#FEF3C7", fg: "#B45309", accent: "#F59E0B" },
-  "Meat & Poultry": { bg: "#FFE4E6", fg: "#BE123C", accent: "#FB7185" },
+  "Meat, Poultry & Eggs": { bg: "#FFE4E6", fg: "#BE123C", accent: "#FB7185" },
   "Fish & Seafood": { bg: "#E0F2FE", fg: "#0369A1", accent: "#38BDF8" },
   Vegetables: { bg: "#DCFCE7", fg: "#15803D", accent: "#4ADE80" },
   "Fruits & Staples": { bg: "#FFEDD5", fg: "#C2410C", accent: "#FB923C" },
@@ -186,7 +186,7 @@ function renderCommodityGlyph(ticker: string, category: string, accent: string) 
   }
 
   // Pork / Beef butcher cut
-  if (key.includes("meat") || key.includes("pork") || key.includes("beef") || category === "Meat & Poultry") {
+  if (key.includes("meat") || key.includes("pork") || key.includes("beef") || category === "Meat, Poultry & Eggs") {
     return (
       <SvgBase>
         <path
@@ -518,7 +518,7 @@ export function CategoryIcon({
   const mappedTicker =
     category === "Grains"
       ? "rice"
-      : category === "Meat & Poultry"
+      : category === "Meat, Poultry & Eggs"
         ? "meat_pork"
         : category === "Fish & Seafood"
           ? "fish_tilapia"

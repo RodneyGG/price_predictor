@@ -190,6 +190,13 @@ export interface MetricsResponse {
     median_mae_reduction_pct: number;
   };
   commodities: CommodityMetric[];
+  trace_market: Market;
+  rice_trace: {
+    month: string;
+    actual: number;
+    baseline: number;
+    upgraded: number;
+  }[];
   bulacan_rice_trace: {
     month: string;
     actual: number;

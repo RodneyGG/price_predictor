@@ -24,6 +24,8 @@ type AppTab = "board" | "basket" | "accuracy";
 
 const MARKET_STORAGE_KEY = "bp_market_id";
 const BASKET_STORAGE_KEY = "bp_basket_v1";
+const KG_STEP_STORAGE_KEY = "bp_kg_step";
+const VALID_KG_STEPS = [0.25, 0.5, 1];
 
 const DEFAULT_BASKET: Record<string, number> = {
   rice: 10,
@@ -57,20 +59,27 @@ export function BantayPresyoApp() {
   const [error, setError] = useState<string | null>(null);
   const [basket, setBasket] = useState<Record<string, number>>(DEFAULT_BASKET);
   const [basketHydrated, setBasketHydrated] = useState(false);
+  const [kgStep, setKgStep] = useState<number>(0.25);
   const [trendTicker, setTrendTicker] = useState<string | null>(null);
   const [toastText, setToastText] = useState<string>("");
   const [toastVisible, setToastVisible] = useState(false);
+  const [toastUndo, setToastUndo] = useState<(() => void) | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string, undo?: () => void) => {
     setToastText(msg);
+    setToastUndo(() => undo ?? null);
     setToastVisible(true);
   };
 
   useEffect(() => {
     if (!toastVisible) return;
-    const t = setTimeout(() => setToastVisible(false), 2200);
+    const ms = toastUndo ? 4500 : 2200;
+    const t = setTimeout(() => {
+      setToastVisible(false);
+      setToastUndo(null);
+    }, ms);
     return () => clearTimeout(t);
-  }, [toastVisible, toastText]);
+  }, [toastVisible, toastText, toastUndo]);
 
   // Hydrate basket from localStorage
   useEffect(() => {
@@ -88,6 +97,10 @@ export function BantayPresyoApp() {
           setBasket(clean);
         }
       }
+      const savedStep = Number(window.localStorage.getItem(KG_STEP_STORAGE_KEY));
+      if (VALID_KG_STEPS.includes(savedStep)) {
+        setKgStep(savedStep);
+      }
     } catch {
       // ignore localStorage errors
     } finally {
@@ -100,10 +113,11 @@ export function BantayPresyoApp() {
     if (!basketHydrated) return;
     try {
       window.localStorage.setItem(BASKET_STORAGE_KEY, JSON.stringify(basket));
+      window.localStorage.setItem(KG_STEP_STORAGE_KEY, String(kgStep));
     } catch {
       // ignore
     }
-  }, [basket, basketHydrated]);
+  }, [basket, kgStep, basketHydrated]);
 
   // Load markets and restore saved market if valid
   useEffect(() => {
@@ -177,40 +191,79 @@ export function BantayPresyoApp() {
     return { count: entries.length, forecastTotal };
   }, [basket, prices]);
 
-  const handleToggleBasket = (item: PriceItem) => {
-    setBasket((prev) => {
-      const next = { ...prev };
-      if ((next[item.ticker] ?? 0) > 0) {
-        delete next[item.ticker];
-        showToast(`Removed ${item.name} from basket`);
-      } else {
-        next[item.ticker] = item.default_qty;
-        showToast(`Added ${item.name} to basket`);
+  const handleSelectMarket = (nextId: string) => {
+    if (selectedMarketId && nextId !== selectedMarketId) {
+      const hasItems = Object.values(basket).some((qty) => qty > 0);
+      const nextName = markets.find((m) => m.geo_id === nextId)?.name;
+      if (hasItems) {
+        showToast(
+          nextName
+            ? `Switched to ${nextName} — basket repriced locally`
+            : "Basket updated to new market prices",
+        );
       }
-      return next;
-    });
+    }
+    setSelectedMarketId(nextId);
+  };
+
+  const handleToggleBasket = (item: PriceItem) => {
+    if ((basket[item.ticker] ?? 0) > 0) {
+      const snapshot = { ...basket };
+      setBasket((prev) => {
+        const next = { ...prev };
+        delete next[item.ticker];
+        return next;
+      });
+      showToast(`Removed ${item.name}`, () => {
+        setBasket(snapshot);
+        showToast(`Restored ${item.name}`);
+      });
+    } else {
+      setBasket((prev) => ({ ...prev, [item.ticker]: item.default_qty }));
+      showToast(`Added ${item.name} to basket`);
+    }
   };
 
   const handleUpdateQty = (ticker: string, qty: number) => {
-    setBasket((prev) => {
-      const next = { ...prev };
-      if (qty <= 0) {
+    if (qty <= 0) {
+      const snapshot = { ...basket };
+      const itemName = prices?.items.find((i) => i.ticker === ticker)?.name ?? ticker;
+      setBasket((prev) => {
+        const next = { ...prev };
         delete next[ticker];
-      } else {
-        next[ticker] = qty;
-      }
-      return next;
-    });
+        return next;
+      });
+      showToast(`Removed ${itemName}`, () => {
+        setBasket(snapshot);
+        showToast(`Restored ${itemName}`);
+      });
+      return;
+    }
+    setBasket((prev) => ({ ...prev, [ticker]: qty }));
   };
 
   const handleRemoveItem = (ticker: string) => {
+    const snapshot = { ...basket };
     const itemName = prices?.items.find((i) => i.ticker === ticker)?.name ?? ticker;
     setBasket((prev) => {
       const next = { ...prev };
       delete next[ticker];
       return next;
     });
-    showToast(`Removed ${itemName} from basket`);
+    showToast(`Removed ${itemName}`, () => {
+      setBasket(snapshot);
+      showToast(`Restored ${itemName}`);
+    });
+  };
+
+  const handleClearBasket = () => {
+    const snapshot = { ...basket };
+    if (Object.keys(snapshot).length === 0) return;
+    setBasket({});
+    showToast("Cleared basket", () => {
+      setBasket(snapshot);
+      showToast("Restored basket");
+    });
   };
 
   const handleQuickBudget = (amount: number) => {
@@ -295,7 +348,7 @@ export function BantayPresyoApp() {
               <MarketPicker
                 markets={markets}
                 selectedMarketId={selectedMarketId}
-                onSelect={(id) => setSelectedMarketId(id)}
+                onSelect={handleSelectMarket}
               />
             )}
             <button
@@ -330,7 +383,7 @@ export function BantayPresyoApp() {
 
         {tab === "accuracy" ? (
           <div key="accuracy" className="animate-tab-enter">
-            <ModelAccuracy />
+            <ModelAccuracy marketId={selectedMarketId} />
           </div>
         ) : loading && !prices ? (
           <PriceBoardSkeleton />
@@ -340,6 +393,8 @@ export function BantayPresyoApp() {
               <PriceBoard
                 data={prices}
                 basketTickers={basket}
+                kgStep={kgStep}
+                onChangeKgStep={setKgStep}
                 onToggleBasket={handleToggleBasket}
                 onUpdateQty={handleUpdateQty}
                 onRemoveItem={handleRemoveItem}
@@ -406,9 +461,11 @@ export function BantayPresyoApp() {
           latestLabel={prices.latest_label}
           itemsCatalog={prices.items}
           basket={basket}
+          kgStep={kgStep}
+          onChangeKgStep={setKgStep}
           onUpdateQty={handleUpdateQty}
           onRemoveItem={handleRemoveItem}
-          onClearBasket={() => setBasket({})}
+          onClearBasket={handleClearBasket}
           onResetSample={handleResetSample}
           onOpenBudget={() => setTab("basket")}
           onNotify={showToast}
@@ -420,14 +477,28 @@ export function BantayPresyoApp() {
         role="status"
         aria-live="polite"
         aria-hidden={!toastVisible}
-        className={`fixed top-20 left-1/2 -translate-x-1/2 z-[80] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap transition-all duration-300 ease-fluid pointer-events-none ${
+        className={`fixed top-20 left-1/2 -translate-x-1/2 z-[80] max-w-[calc(100vw-2rem)] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2.5 whitespace-nowrap transition-all duration-300 ease-fluid ${
           toastVisible
-            ? "opacity-100 translate-y-0 scale-100"
-            : "opacity-0 -translate-y-3 scale-95"
+            ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
+            : "opacity-0 -translate-y-3 scale-95 pointer-events-none"
         }`}
       >
-        <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
-        {toastText}
+        <CheckCircle2 className="w-4 h-4 text-[var(--accent)] shrink-0" aria-hidden="true" />
+        <span className="truncate">{toastText}</span>
+        {toastVisible && toastUndo && (
+          <button
+            type="button"
+            onClick={() => {
+              const fn = toastUndo;
+              setToastVisible(false);
+              setToastUndo(null);
+              fn();
+            }}
+            className="ml-1 rounded-full bg-[var(--accent)] text-[var(--ink)] px-2.5 py-0.5 text-xs font-extrabold hover:brightness-105 active:scale-95 transition-all cursor-pointer shrink-0"
+          >
+            Undo
+          </button>
+        )}
       </div>
 
       {/* Grounded 3-Column Footer */}

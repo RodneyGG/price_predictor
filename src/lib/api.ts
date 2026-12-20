@@ -76,8 +76,10 @@ export function estimateBudget(
   });
 }
 
-export function fetchMetrics(): Promise<MetricsResponse> {
-  return apiFetch("/api/py/metrics");
+export function fetchMetrics(marketId?: string): Promise<MetricsResponse> {
+  if (!marketId) return apiFetch("/api/py/metrics");
+  const params = new URLSearchParams({ market_id: marketId });
+  return apiFetch(`/api/py/metrics?${params.toString()}`);
 }
 
 export function formatPhp(amount: number): string {

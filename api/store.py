@@ -329,6 +329,32 @@ class DataStore:
             "purchasing_power": purchasing_power,
         }
 
+    def get_metrics(self, market_id: str | None = None) -> dict[str, Any]:
+        target_id = market_id or self.manifest["default_market_id"]
+        market = self.get_market(target_id)
+        months = self.metrics.get("rice_trace_months", [])
+        raw = self.metrics.get("rice_traces", {}).get(target_id)
+        if raw and months:
+            rice_trace = [
+                {"month": m, "actual": a, "baseline": b, "upgraded": u}
+                for m, a, b, u in zip(
+                    months, raw.get("actual", []), raw.get("baseline", []), raw.get("upgraded", [])
+                )
+                if a is not None
+            ]
+        else:
+            rice_trace = self.metrics.get("bulacan_rice_trace", [])
+
+        return {
+            "manifest": self.manifest,
+            "split": self.metrics["split"],
+            "summary": self.metrics["summary"],
+            "commodities": self.metrics["commodities"],
+            "trace_market": market,
+            "rice_trace": rice_trace,
+            "bulacan_rice_trace": self.metrics["bulacan_rice_trace"],
+        }
+
 
 @lru_cache(maxsize=1)
 def get_store() -> DataStore:
