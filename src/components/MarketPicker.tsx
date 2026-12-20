@@ -138,14 +138,14 @@ export function MarketPicker({
     );
 
   return (
-    <div ref={containerRef} className="relative flex-1 sm:flex-initial">
+    <div ref={containerRef} className="relative min-w-0 flex-1 sm:flex-initial">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Select wet market. Current: ${selected.name}, ${selected.region}`}
-        className="w-full sm:w-60 min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:border-[var(--brand)]/50 active:opacity-90 transition-colors cursor-pointer"
+        className="w-full sm:w-56 min-w-0 min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-2.5 sm:px-3 py-1 flex items-center justify-between gap-2 text-left hover:border-[var(--brand)]/50 active:opacity-90 transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-2 min-w-0">
           <MapPin className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
@@ -278,7 +278,7 @@ export function MarketPicker({
 
                 {/* Horizontally Scrollable Popular Chips */}
                 {!query.trim() && popularMarkets.length > 0 && (
-                  <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-4 px-4">
+                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-4 px-4">
                     {popularMarkets.map((pm) => {
                       const active = pm.geo_id === selectedMarketId;
                       return (

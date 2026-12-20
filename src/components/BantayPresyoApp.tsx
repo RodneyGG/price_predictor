@@ -33,15 +33,12 @@ const DEFAULT_BASKET: Record<string, number> = {
 
 function PriceBoardSkeleton() {
   return (
-    <div className="space-y-5" aria-hidden="true">
-      <div className="h-44 rounded-2xl skeleton-shimmer" />
-      <div className="flex gap-2.5">
-        <div className="flex-1 h-11 rounded-xl skeleton-shimmer" />
-        <div className="w-40 h-11 rounded-xl skeleton-shimmer" />
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+    <div className="space-y-4" aria-hidden="true">
+      <div className="h-40 rounded-2xl skeleton-shimmer" />
+      <div className="h-24 rounded-2xl skeleton-shimmer" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-48 rounded-2xl skeleton-shimmer" />
+          <div key={i} className="h-44 rounded-2xl skeleton-shimmer" />
         ))}
       </div>
     </div>
@@ -50,7 +47,6 @@ function PriceBoardSkeleton() {
 
 export function BantayPresyoApp() {
   const [tab, setTab] = useState<AppTab>("board");
-  const [basketSubTab, setBasketSubTab] = useState<"budget" | "basket">("budget");
   const [quickBudget, setQuickBudget] = useState<number>(1000);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [markets, setMarkets] = useState<Market[]>([]);
@@ -214,14 +210,13 @@ export function BantayPresyoApp() {
 
   const handleQuickBudget = (amount: number) => {
     setQuickBudget(amount);
-    setBasketSubTab("budget");
     setTab("basket");
   };
 
   const handleLoadSuggested = (items: Record<string, number>) => {
     setBasket(items);
-    setBasketSubTab("basket");
-    showToast("Suggested basket loaded into My Basket");
+    setDrawerOpen(true);
+    showToast("Suggested basket loaded");
   };
 
   const handleResetSample = () => {
@@ -237,7 +232,7 @@ export function BantayPresyoApp() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Clean Single-Row Sticky Navbar */}
+      {/* Unified Single-Row Sticky Navbar */}
       <header className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border)] shadow-[0_1px_2px_rgba(22,35,31,0.05)]">
         <div className="h-1 w-full bg-gradient-to-r from-[#0F6E56] via-[#1B8A6B] to-[#F2B84B]" aria-hidden="true" />
         {loading && prices && (
@@ -246,28 +241,28 @@ export function BantayPresyoApp() {
           </div>
         )}
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-auto py-2.5 lg:py-0 lg:h-[68px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-4">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Brand */}
           <button
             type="button"
             onClick={() => setTab("board")}
-            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer group"
+            className="flex items-center gap-2 sm:gap-2.5 text-left shrink-0 cursor-pointer group"
           >
             <BantayPresyoLogo className="w-9 h-9 shrink-0" />
-            <div className="leading-tight">
-              <span className="block text-base sm:text-lg font-extrabold tracking-tight text-[var(--ink)] group-hover:text-[var(--brand)] transition-colors">
+            <div className="leading-tight hidden sm:block">
+              <span className="block text-base font-extrabold tracking-tight text-[var(--ink)] group-hover:text-[var(--brand)] transition-colors">
                 Bantay Presyo
               </span>
-              <span className="hidden sm:block text-[11px] text-[var(--muted)]">
+              <span className="block text-[11px] text-[var(--muted)]">
                 {prices ? `${prices.forecast_label} forecast` : "PH wet-market guide"}
               </span>
             </div>
           </button>
 
-          {/* Desktop Center Segmented Nav */}
+          {/* Desktop Segmented Nav */}
           <nav
             aria-label="Main sections"
-            className="hidden md:inline-flex items-center rounded-xl bg-[var(--bg-subtle)] p-1 border border-[var(--border)] gap-0.5 shrink-0"
+            className="hidden lg:inline-flex items-center rounded-xl bg-[var(--bg-subtle)] p-1 border border-[var(--border)] gap-0.5 shrink-0"
           >
             {navItems.map(({ id, label, icon: Icon }) => {
               const active = tab === id;
@@ -275,11 +270,8 @@ export function BantayPresyoApp() {
                 <button
                   key={id}
                   type="button"
-                  onClick={() => {
-                    if (id === "basket") setBasketSubTab("budget");
-                    setTab(id);
-                  }}
-                  className={`min-h-[38px] px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                  onClick={() => setTab(id)}
+                  className={`min-h-[36px] px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
                       : "text-[var(--muted)] hover:text-[var(--ink)]"
@@ -292,8 +284,8 @@ export function BantayPresyoApp() {
             })}
           </nav>
 
-          {/* Right Controls: Market Picker + Basket Trigger */}
-          <div className="flex items-center gap-2 w-full sm:w-auto lg:justify-end">
+          {/* Right Controls: Market Picker + Basket Trigger (mobile/tablet only; desktop uses right-edge tab) */}
+          <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial justify-end">
             {markets.length > 0 && (
               <MarketPicker
                 markets={markets}
@@ -305,7 +297,7 @@ export function BantayPresyoApp() {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label={`Open shopping basket (${basketSummary.count} items)`}
-              className="min-h-[44px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)] hover:border-[var(--brand)]/50 hover:text-[var(--brand)] inline-flex items-center gap-2 text-sm font-bold transition-colors shrink-0 cursor-pointer"
+              className="lg:hidden min-w-[42px] min-h-[42px] px-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)] hover:border-[var(--brand)]/50 hover:text-[var(--brand)] inline-flex items-center justify-center gap-1.5 text-sm font-bold transition-colors shrink-0 cursor-pointer"
             >
               <span className="relative inline-flex">
                 <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
@@ -315,16 +307,13 @@ export function BantayPresyoApp() {
                   </span>
                 )}
               </span>
-              <span className="hidden xl:inline tabular-nums">
-                {basketSummary.count > 0 ? formatPhp(basketSummary.forecastTotal) : "Basket"}
-              </span>
             </button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-12">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 lg:pb-12">
         {error && (
           <div className="rounded-2xl bg-[var(--up-soft)] border border-[var(--up)]/20 text-[var(--up)] p-4 mb-5 text-sm font-medium">
             {error}
@@ -350,28 +339,21 @@ export function BantayPresyoApp() {
             <BasketBudget
               marketId={selectedMarketId}
               itemsCatalog={prices.items}
-              basket={basket}
               initialBudget={quickBudget}
-              initialSubTab={basketSubTab}
-              onUpdateQty={handleUpdateQty}
-              onRemoveItem={handleRemoveItem}
-              onClearBasket={() => setBasket({})}
               onLoadSuggested={handleLoadSuggested}
-              onResetSample={handleResetSample}
               onNotify={showToast}
-              onJumpToBoard={() => setTab("board")}
             />
           )
         ) : null}
       </main>
 
-      {/* Right-Edge Pop-Up Basket Tab (Desktop & Tablet) */}
+      {/* Desktop Right-Edge Pop-Up Basket Tab (single basket trigger on desktop) */}
       {prices && !drawerOpen && (
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label={`Open basket tab (${basketSummary.count} items, ${formatPhp(basketSummary.forecastTotal)})`}
-          className="hidden sm:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 rounded-l-2xl bg-[var(--ink)] text-white px-3 py-3.5 shadow-xl border border-r-0 border-white/10 hover:bg-[var(--brand)] hover:pr-4 transition-all cursor-pointer"
+          className="hidden lg:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 rounded-l-2xl bg-[var(--ink)] text-white px-3 py-3.5 shadow-xl border border-r-0 border-white/10 hover:bg-[var(--brand)] hover:pr-4 transition-all cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
           <span className="relative inline-flex">
@@ -391,20 +373,6 @@ export function BantayPresyoApp() {
         </button>
       )}
 
-      {/* Mobile Right-Side Floating Basket Trigger */}
-      {prices && !drawerOpen && (
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          aria-label={`Open basket (${basketSummary.count} items)`}
-          className="sm:hidden fixed right-3 bottom-[76px] z-20 min-h-[46px] px-3.5 rounded-full bg-[var(--ink)] text-white shadow-lg inline-flex items-center gap-2 text-xs font-bold tabular-nums active:opacity-90 cursor-pointer"
-        >
-          <ShoppingBasket className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
-          <span>{basketSummary.count}</span>
-          {basketSummary.count > 0 && <span>· {formatPhp(basketSummary.forecastTotal)}</span>}
-        </button>
-      )}
-
       {/* Right Slide-Over Basket Drawer */}
       {prices && (
         <BasketDrawer
@@ -419,20 +387,17 @@ export function BantayPresyoApp() {
           onRemoveItem={handleRemoveItem}
           onClearBasket={() => setBasket({})}
           onResetSample={handleResetSample}
-          onOpenBudget={() => {
-            setBasketSubTab("budget");
-            setTab("basket");
-          }}
+          onOpenBudget={() => setTab("basket")}
           onNotify={showToast}
         />
       )}
 
-      {/* Toast Notification */}
+      {/* Toast Notification (always above drawers/modals) */}
       {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-[80] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
         >
           <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
           {toast}
@@ -441,7 +406,7 @@ export function BantayPresyoApp() {
 
       {/* Grounded 3-Column Footer */}
       <footer className="border-t border-[var(--border)] bg-[var(--bg-card)] mt-auto">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-8 space-y-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24 lg:pb-8 space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
@@ -454,9 +419,9 @@ export function BantayPresyoApp() {
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
                 Navigate
-              </h3>
+              </h2>
               <ul className="space-y-1.5 text-xs text-[var(--muted)]">
                 <li>
                   <button
@@ -470,10 +435,7 @@ export function BantayPresyoApp() {
                 <li>
                   <button
                     type="button"
-                    onClick={() => {
-                      setBasketSubTab("budget");
-                      setTab("basket");
-                    }}
+                    onClick={() => setTab("basket")}
                     className="hover:text-[var(--brand)] cursor-pointer"
                   >
                     Budget Worth (₱)
@@ -501,9 +463,9 @@ export function BantayPresyoApp() {
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
-                Data & Models
-              </h3>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+                Data &amp; Models
+              </h2>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
                 World Bank Philippines RTFP (<span className="font-medium text-[var(--ink)]">PHL_2021_RTFP_v02_M</span>) · 109 markets · 32 food commodities. Powered by Linear Regression &amp; Decision Tree forecasts.
               </p>
@@ -517,10 +479,10 @@ export function BantayPresyoApp() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile & Tablet Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-[var(--bg-card)]/95 backdrop-blur border-t border-[var(--border)] pb-safe"
+        className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-[var(--bg-card)]/95 backdrop-blur border-t border-[var(--border)] pb-safe"
       >
         <div className="grid grid-cols-3">
           {navItems.map(({ id, mobileLabel, icon: Icon }) => {
@@ -529,15 +491,18 @@ export function BantayPresyoApp() {
               <button
                 key={id}
                 type="button"
-                onClick={() => {
-                  if (id === "basket") setBasketSubTab("budget");
-                  setTab(id);
-                }}
+                onClick={() => setTab(id)}
                 className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
                   active ? "text-[var(--brand)]" : "text-[var(--muted)]"
                 }`}
               >
-                <Icon className="w-5 h-5" aria-hidden="true" />
+                <span
+                  className={`px-3 py-1 rounded-full transition-colors ${
+                    active ? "bg-[var(--brand-soft)]" : ""
+                  }`}
+                >
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </span>
                 <span>{mobileLabel}</span>
               </button>
             );
