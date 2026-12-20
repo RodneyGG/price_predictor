@@ -397,7 +397,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
   return createPortal(
     <div
       aria-hidden={!open}
-      className={`fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs overscroll-none p-0 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
+      className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/45 backdrop-blur-xs overscroll-none p-3 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
         open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
       }`}
       role="dialog"
@@ -408,13 +408,12 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       }}
     >
       <div
-        className={`w-full sm:max-w-2xl max-h-[88dvh] sm:max-h-[90vh] rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border-t sm:border border-[var(--border)] shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ease-fluid will-change-transform ${
-          open ? "translate-y-0 sm:scale-100 opacity-100" : "translate-y-full sm:translate-y-3 sm:scale-[0.96] opacity-0"
+        className={`w-full max-w-[calc(100vw-1.5rem)] sm:max-w-2xl max-h-[86dvh] sm:max-h-[90vh] rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ease-fluid will-change-transform ${
+          open ? "scale-100 translate-y-0 opacity-100" : "scale-[0.95] translate-y-3 opacity-0"
         }`}
       >
-        {/* Pinned Header with mobile drag handle */}
-        <div className="shrink-0 pt-2.5 sm:pt-5 px-4 sm:px-6 pb-3 border-b border-[var(--border)]">
-          <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto mb-2.5 sm:hidden" aria-hidden="true" />
+        {/* Pinned Header */}
+        <div className="shrink-0 pt-3.5 sm:pt-5 px-4 sm:px-6 pb-3 border-b border-[var(--border)]">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
               {data && (
@@ -450,7 +449,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-3.5 sm:py-5 pb-safe">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-3.5 sm:py-5">
           {loading && (
             <div className="flex items-center justify-center gap-2 py-16 text-[var(--muted)]">
               <Loader2 className="w-5 h-5 animate-spin" />
