@@ -34,7 +34,7 @@ interface BasketDrawerProps {
   onRemoveItem: (ticker: string) => void;
   onClearBasket: () => void;
   onResetSample: () => void;
-  onOpenBudget: () => void;
+  onOpenBudget: (amountPhp?: number) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -354,8 +354,9 @@ export function BasketDrawer({
           <button
             type="button"
             onClick={() => {
+              const total = totals.forecast > 0 ? Number(totals.forecast.toFixed(2)) : undefined;
               onClose();
-              onOpenBudget();
+              onOpenBudget(total);
             }}
             className="w-full min-h-[46px] rounded-xl bg-[var(--ink)] text-white text-sm font-bold hover:bg-[#1e312b] active:opacity-95 inline-flex items-center justify-center gap-2 transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
           >
