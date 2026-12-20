@@ -244,36 +244,36 @@ export function ModelAccuracy() {
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 flex flex-col justify-between gap-1">
-          <p className="text-xs font-medium text-[var(--muted)] inline-flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" aria-hidden="true" /> Beats Last-Mo Guess
+        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] shadow-xs p-4 flex flex-col justify-between gap-1">
+          <p className="text-xs font-semibold text-[#1D4ED8] inline-flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" aria-hidden="true" /> Beats Last-Mo Guess
           </p>
-          <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[var(--ink)]">
+          <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#1E3A8A]">
             {s.upgraded_wins.selected_model}/{s.total_commodities}
           </p>
-          <p className="text-[11px] text-[var(--muted)]">
+          <p className="text-[11px] text-[#1D4ED8]/80">
             closer than repeating last month
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 flex flex-col justify-between gap-1">
-          <p className="text-xs font-medium text-[var(--muted)] inline-flex items-center gap-1">
+        <div className="rounded-2xl bg-[var(--down-soft)] border border-[var(--down)]/20 shadow-xs p-4 flex flex-col justify-between gap-1">
+          <p className="text-xs font-semibold text-[var(--down)] inline-flex items-center gap-1">
             <TrendingDown className="w-3.5 h-3.5 text-[var(--down)] shrink-0" aria-hidden="true" /> Average Error Cut
           </p>
           <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[var(--down)]">
             {s.avg_mae_reduction_pct > 0 ? `+${s.avg_mae_reduction_pct}%` : `${s.avg_mae_reduction_pct}%`}
           </p>
-          <p className="text-[11px] text-[var(--muted)] tabular-nums">
+          <p className="text-[11px] text-[var(--down)]/80 tabular-nums">
             vs. simple guessing
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 flex flex-col justify-between gap-1">
-          <p className="text-xs font-medium text-[var(--muted)]">Prices Tested</p>
-          <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[var(--ink)]">
+        <div className="rounded-2xl bg-[#FAF5EB] border border-[#E9D8B4] shadow-xs p-4 flex flex-col justify-between gap-1">
+          <p className="text-xs font-semibold text-[#92400E]">Prices Tested</p>
+          <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#78350F]">
             {s.held_out_rows.toLocaleString()}
           </p>
-          <p className="text-[11px] text-[var(--muted)] tabular-nums">
+          <p className="text-[11px] text-[#92400E]/80 tabular-nums">
             {testLabel}
           </p>
         </div>
