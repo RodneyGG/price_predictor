@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -33,6 +34,7 @@ interface PriceBoardProps {
   basketTickers: Record<string, number>;
   onToggleBasket: (item: PriceItem) => void;
   onUpdateQty: (ticker: string, qty: number) => void;
+  onRemoveItem: (ticker: string) => void;
   onQuickBudget: (amount: number) => void;
   onOpenTrend: (ticker: string) => void;
 }
@@ -42,6 +44,7 @@ export function PriceBoard({
   basketTickers,
   onToggleBasket,
   onUpdateQty,
+  onRemoveItem,
   onQuickBudget,
   onOpenTrend,
 }: PriceBoardProps) {
@@ -390,32 +393,43 @@ export function PriceBoard({
                   </div>
                 </div>
 
-                {/* Card Actions: Inline Stepper or Add Button + Trend */}
+                {/* Card Actions: Inline Stepper + Remove OR Add Button + Trend */}
                 <div className="flex items-center gap-2 pt-2 border-t border-[var(--border)]">
                   {inBasket ? (
-                    <div className="flex-1 min-h-[44px] inline-flex items-center justify-between rounded-xl border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-1">
+                    <>
+                      <div className="flex-1 min-h-[44px] inline-flex items-center justify-between rounded-xl border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateQty(item.ticker, Math.max(0, Number((qty - step).toFixed(2))))
+                          }
+                          aria-label={`Decrease quantity of ${item.name}`}
+                          className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="text-xs font-bold text-[var(--brand)] tabular-nums px-1">
+                          {qty} {item.unit === "piece" ? (qty === 1 ? "pc" : "pcs") : item.unit}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onUpdateQty(item.ticker, Number((qty + step).toFixed(2)))}
+                          aria-label={`Increase quantity of ${item.name}`}
+                          className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdateQty(item.ticker, Math.max(0, Number((qty - step).toFixed(2))))
-                        }
-                        aria-label={`Decrease quantity of ${item.name}`}
-                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
+                        onClick={() => onRemoveItem(item.ticker)}
+                        aria-label={`Remove ${item.name} from basket`}
+                        title="Remove from basket"
+                        className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--muted)] hover:bg-[var(--up-soft)] hover:text-[var(--up)] hover:border-[var(--up)]/35 active:opacity-90 transition-colors cursor-pointer"
                       >
-                        <Minus className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
-                      <span className="text-xs sm:text-sm font-bold text-[var(--brand)] tabular-nums px-1">
-                        {qty} {item.unit === "piece" ? (qty === 1 ? "pc" : "pcs") : item.unit}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateQty(item.ticker, Number((qty + step).toFixed(2)))}
-                        aria-label={`Increase quantity of ${item.name}`}
-                        className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-[var(--brand)] hover:bg-white/60 active:opacity-80 cursor-pointer"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
+                    </>
                   ) : (
                     <button
                       type="button"
@@ -430,10 +444,11 @@ export function PriceBoard({
                     type="button"
                     onClick={() => onOpenTrend(item.ticker)}
                     aria-label={`View 24-month trend for ${item.name}`}
-                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] active:opacity-90 transition-colors cursor-pointer"
+                    title="24-Month Trend"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] active:opacity-90 transition-colors cursor-pointer"
                   >
                     <LineChart className="w-4 h-4" aria-hidden="true" />
-                    <span className="hidden sm:inline">24-Mo Trend</span>
+                    <span className="hidden xl:inline">Trend</span>
                   </button>
                 </div>
               </article>

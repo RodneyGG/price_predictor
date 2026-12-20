@@ -2,15 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowRight,
   BarChart3,
   CheckCircle2,
+  ChevronLeft,
   ShoppingBasket,
   Tag,
+  Wallet,
 } from "lucide-react";
-import { fetchMarkets, fetchPrices, formatPhp, formatSignedPhp } from "@/lib/api";
+import { fetchMarkets, fetchPrices, formatPhp } from "@/lib/api";
 import type { Market, PriceItem, PricesResponse } from "@/lib/types";
 import { BasketBudget } from "./BasketBudget";
+import { BasketDrawer } from "./BasketDrawer";
 import { HistoryModal } from "./HistoryModal";
 import { BantayPresyoLogo } from "./Icons";
 import { MarketPicker } from "./MarketPicker";
@@ -50,6 +52,7 @@ export function BantayPresyoApp() {
   const [tab, setTab] = useState<AppTab>("board");
   const [basketSubTab, setBasketSubTab] = useState<"budget" | "basket">("budget");
   const [quickBudget, setQuickBudget] = useState<number>(1000);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [markets, setMarkets] = useState<Market[]>([]);
   const [selectedMarketId, setSelectedMarketId] = useState<string>("");
   const [prices, setPrices] = useState<PricesResponse | null>(null);
@@ -60,9 +63,7 @@ export function BantayPresyoApp() {
   const [trendTicker, setTrendTicker] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-  };
+  const showToast = (msg: string) => setToast(msg);
 
   useEffect(() => {
     if (!toast) return;
@@ -99,7 +100,7 @@ export function BantayPresyoApp() {
     try {
       window.localStorage.setItem(BASKET_STORAGE_KEY, JSON.stringify(basket));
     } catch {
-      // ignore quota/private-mode errors
+      // ignore
     }
   }, [basket, basketHydrated]);
 
@@ -165,21 +166,14 @@ export function BantayPresyoApp() {
   const basketSummary = useMemo(() => {
     const entries = Object.entries(basket).filter(([, qty]) => qty > 0);
     if (!prices || entries.length === 0) {
-      return { count: entries.length, forecastTotal: 0, diffPhp: 0 };
+      return { count: entries.length, forecastTotal: 0 };
     }
     let forecastTotal = 0;
-    let latestTotal = 0;
     for (const [ticker, qty] of entries) {
       const item = prices.items.find((i) => i.ticker === ticker);
-      if (!item) continue;
-      forecastTotal += item.forecast * qty;
-      latestTotal += item.latest * qty;
+      if (item) forecastTotal += item.forecast * qty;
     }
-    return {
-      count: entries.length,
-      forecastTotal,
-      diffPhp: forecastTotal - latestTotal,
-    };
+    return { count: entries.length, forecastTotal };
   }, [basket, prices]);
 
   const handleToggleBasket = (item: PriceItem) => {
@@ -187,8 +181,10 @@ export function BantayPresyoApp() {
       const next = { ...prev };
       if ((next[item.ticker] ?? 0) > 0) {
         delete next[item.ticker];
+        showToast(`Removed ${item.name} from basket`);
       } else {
         next[item.ticker] = item.default_qty;
+        showToast(`Added ${item.name} to basket`);
       }
       return next;
     });
@@ -204,6 +200,16 @@ export function BantayPresyoApp() {
       }
       return next;
     });
+  };
+
+  const handleRemoveItem = (ticker: string) => {
+    const itemName = prices?.items.find((i) => i.ticker === ticker)?.name ?? ticker;
+    setBasket((prev) => {
+      const next = { ...prev };
+      delete next[ticker];
+      return next;
+    });
+    showToast(`Removed ${itemName} from basket`);
   };
 
   const handleQuickBudget = (amount: number) => {
@@ -223,99 +229,102 @@ export function BantayPresyoApp() {
     showToast("Reset to Bulacan sample basket");
   };
 
+  const navItems: { id: AppTab; label: string; mobileLabel: string; icon: typeof Tag }[] = [
+    { id: "board", label: "Price Board", mobileLabel: "Prices", icon: Tag },
+    { id: "basket", label: "Budget Worth", mobileLabel: "Budget", icon: Wallet },
+    { id: "accuracy", label: "Accuracy", mobileLabel: "Accuracy", icon: BarChart3 },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Sticky Header */}
+      {/* Clean Single-Row Sticky Navbar */}
       <header className="sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border)] shadow-[0_1px_2px_rgba(22,35,31,0.05)]">
         <div className="h-1 w-full bg-gradient-to-r from-[#0F6E56] via-[#1B8A6B] to-[#F2B84B]" aria-hidden="true" />
-        {/* Subtle loading bar while switching markets */}
         {loading && prices && (
           <div className="h-0.5 w-full bg-[var(--brand-soft)] overflow-hidden" aria-hidden="true">
             <div className="h-full w-1/3 bg-[var(--brand)] animate-pulse rounded-full" />
           </div>
         )}
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-3">
-              <BantayPresyoLogo className="w-10 h-10 shrink-0" />
-              <div>
-                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--ink)] leading-tight">
-                  Bantay Presyo
-                </h1>
-                <p className="text-xs text-[var(--muted)]">
-                  PH wet-market price forecast & peso-budget guide
-                </p>
-              </div>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-auto py-2.5 lg:py-0 lg:h-[68px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 lg:gap-4">
+          {/* Brand */}
+          <button
+            type="button"
+            onClick={() => setTab("board")}
+            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer group"
+          >
+            <BantayPresyoLogo className="w-9 h-9 shrink-0" />
+            <div className="leading-tight">
+              <span className="block text-base sm:text-lg font-extrabold tracking-tight text-[var(--ink)] group-hover:text-[var(--brand)] transition-colors">
+                Bantay Presyo
+              </span>
+              <span className="hidden sm:block text-[11px] text-[var(--muted)]">
+                {prices ? `${prices.forecast_label} forecast` : "PH wet-market guide"}
+              </span>
             </div>
+          </button>
 
-            <div className="flex items-center gap-2">
-              {markets.length > 0 && (
-                <MarketPicker
-                  markets={markets}
-                  selectedMarketId={selectedMarketId}
-                  onSelect={(id) => setSelectedMarketId(id)}
-                />
-              )}
-              {prices && (
-                <span className="hidden md:inline-flex items-center min-h-[44px] px-3.5 rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] text-xs sm:text-sm font-bold whitespace-nowrap">
-                  {prices.forecast_label}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Desktop/Tablet Navigation Tabs */}
-          <nav aria-label="Main sections" className="hidden sm:flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTab("board")}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-                tab === "board"
-                  ? "bg-[var(--brand)] text-white"
-                  : "text-[var(--muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
-              }`}
-            >
-              <Tag className="w-4 h-4" aria-hidden="true" /> Price Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("basket")}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-                tab === "basket"
-                  ? "bg-[var(--brand)] text-white"
-                  : "text-[var(--muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
-              }`}
-            >
-              <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
-              Basket & Budget
-              {basketSummary.count > 0 && (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${
-                    tab === "basket" ? "bg-white/20 text-white" : "bg-[var(--brand-soft)] text-[var(--brand)]"
+          {/* Desktop Center Segmented Nav */}
+          <nav
+            aria-label="Main sections"
+            className="hidden md:inline-flex items-center rounded-xl bg-[var(--bg-subtle)] p-1 border border-[var(--border)] gap-0.5 shrink-0"
+          >
+            {navItems.map(({ id, label, icon: Icon }) => {
+              const active = tab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    if (id === "basket") setBasketSubTab("budget");
+                    setTab(id);
+                  }}
+                  className={`min-h-[38px] px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                    active
+                      ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
+                      : "text-[var(--muted)] hover:text-[var(--ink)]"
                   }`}
                 >
-                  {basketSummary.count}
-                </span>
-              )}
-            </button>
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Controls: Market Picker + Basket Trigger */}
+          <div className="flex items-center gap-2 w-full sm:w-auto lg:justify-end">
+            {markets.length > 0 && (
+              <MarketPicker
+                markets={markets}
+                selectedMarketId={selectedMarketId}
+                onSelect={(id) => setSelectedMarketId(id)}
+              />
+            )}
             <button
               type="button"
-              onClick={() => setTab("accuracy")}
-              className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-                tab === "accuracy"
-                  ? "bg-[var(--brand)] text-white"
-                  : "text-[var(--muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink)]"
-              }`}
+              onClick={() => setDrawerOpen(true)}
+              aria-label={`Open shopping basket (${basketSummary.count} items)`}
+              className="min-h-[44px] px-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--ink)] hover:border-[var(--brand)]/50 hover:text-[var(--brand)] inline-flex items-center gap-2 text-sm font-bold transition-colors shrink-0 cursor-pointer"
             >
-              <BarChart3 className="w-4 h-4" aria-hidden="true" /> Model Accuracy
+              <span className="relative inline-flex">
+                <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
+                {basketSummary.count > 0 && (
+                  <span className="absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--brand)] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
+                    {basketSummary.count}
+                  </span>
+                )}
+              </span>
+              <span className="hidden xl:inline tabular-nums">
+                {basketSummary.count > 0 ? formatPhp(basketSummary.forecastTotal) : "Basket"}
+              </span>
             </button>
-          </nav>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-36 sm:pb-24">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28 md:pb-12">
         {error && (
           <div className="rounded-2xl bg-[var(--up-soft)] border border-[var(--up)]/20 text-[var(--up)] p-4 mb-5 text-sm font-medium">
             {error}
@@ -333,6 +342,7 @@ export function BantayPresyoApp() {
               basketTickers={basket}
               onToggleBasket={handleToggleBasket}
               onUpdateQty={handleUpdateQty}
+              onRemoveItem={handleRemoveItem}
               onQuickBudget={handleQuickBudget}
               onOpenTrend={(t) => setTrendTicker(t)}
             />
@@ -344,7 +354,7 @@ export function BantayPresyoApp() {
               initialBudget={quickBudget}
               initialSubTab={basketSubTab}
               onUpdateQty={handleUpdateQty}
-              onRemoveItem={(t) => handleUpdateQty(t, 0)}
+              onRemoveItem={handleRemoveItem}
               onClearBasket={() => setBasket({})}
               onLoadSuggested={handleLoadSuggested}
               onResetSample={handleResetSample}
@@ -355,36 +365,66 @@ export function BantayPresyoApp() {
         ) : null}
       </main>
 
-      {/* Floating Basket Summary Bar (Price Board only) */}
-      {tab === "board" && prices && basketSummary.count > 0 && (
-        <div className="fixed left-4 right-4 bottom-20 sm:bottom-5 z-20 max-w-xl mx-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setBasketSubTab("basket");
-              setTab("basket");
-            }}
-            className="w-full min-h-[54px] rounded-2xl bg-[var(--ink)] text-white px-4 py-2.5 shadow-lg flex items-center justify-between gap-3 hover:bg-[#1e312b] active:opacity-95 transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3 min-w-0 text-left">
-              <span className="w-8 h-8 rounded-xl bg-[var(--brand)] text-white font-bold text-xs tabular-nums inline-flex items-center justify-center shrink-0">
+      {/* Right-Edge Pop-Up Basket Tab (Desktop & Tablet) */}
+      {prices && !drawerOpen && (
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label={`Open basket tab (${basketSummary.count} items, ${formatPhp(basketSummary.forecastTotal)})`}
+          className="hidden sm:flex fixed right-0 top-1/2 -translate-y-1/2 z-30 flex-col items-center gap-1.5 rounded-l-2xl bg-[var(--ink)] text-white px-3 py-3.5 shadow-xl border border-r-0 border-white/10 hover:bg-[var(--brand)] hover:pr-4 transition-all cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5 text-[var(--accent)]" aria-hidden="true" />
+          <span className="relative inline-flex">
+            <ShoppingBasket className="w-5 h-5" aria-hidden="true" />
+            {basketSummary.count > 0 && (
+              <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--accent)] text-[var(--ink)] text-[10px] font-extrabold tabular-nums inline-flex items-center justify-center">
                 {basketSummary.count}
               </span>
-              <div className="min-w-0">
-                <p className="text-xs text-white/75 leading-tight">Estimated basket</p>
-                <p className="text-sm font-extrabold tabular-nums leading-tight truncate">
-                  {formatPhp(basketSummary.forecastTotal)}{" "}
-                  <span className="font-medium text-white/75">
-                    ({formatSignedPhp(basketSummary.diffPhp)})
-                  </span>
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[var(--accent)] shrink-0">
-              View Basket <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            )}
+          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider">Basket</span>
+          {basketSummary.count > 0 && (
+            <span className="text-[11px] font-extrabold tabular-nums text-[var(--accent)] whitespace-nowrap">
+              {formatPhp(basketSummary.forecastTotal)}
             </span>
-          </button>
-        </div>
+          )}
+        </button>
+      )}
+
+      {/* Mobile Right-Side Floating Basket Trigger */}
+      {prices && !drawerOpen && (
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label={`Open basket (${basketSummary.count} items)`}
+          className="sm:hidden fixed right-3 bottom-[76px] z-20 min-h-[46px] px-3.5 rounded-full bg-[var(--ink)] text-white shadow-lg inline-flex items-center gap-2 text-xs font-bold tabular-nums active:opacity-90 cursor-pointer"
+        >
+          <ShoppingBasket className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+          <span>{basketSummary.count}</span>
+          {basketSummary.count > 0 && <span>· {formatPhp(basketSummary.forecastTotal)}</span>}
+        </button>
+      )}
+
+      {/* Right Slide-Over Basket Drawer */}
+      {prices && (
+        <BasketDrawer
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+          market={prices.market}
+          forecastLabel={prices.forecast_label}
+          latestLabel={prices.latest_label}
+          itemsCatalog={prices.items}
+          basket={basket}
+          onUpdateQty={handleUpdateQty}
+          onRemoveItem={handleRemoveItem}
+          onClearBasket={() => setBasket({})}
+          onResetSample={handleResetSample}
+          onOpenBudget={() => {
+            setBasketSubTab("budget");
+            setTab("basket");
+          }}
+          onNotify={showToast}
+        />
       )}
 
       {/* Toast Notification */}
@@ -392,68 +432,116 @@ export function BantayPresyoApp() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-[var(--ink)] text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg inline-flex items-center gap-2 whitespace-nowrap"
         >
           <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
           {toast}
         </div>
       )}
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--border)] bg-[var(--bg-card)]/60 mb-16 sm:mb-0">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 text-xs text-[var(--muted)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <span>
-            Bantay Presyo · Group 7 Pamso ML Project · Data: World Bank PHL_2021_RTFP_v02_M
-          </span>
-          <span>Estimates are guidance only and may differ from stall-level prices.</span>
+      {/* Grounded 3-Column Footer */}
+      <footer className="border-t border-[var(--border)] bg-[var(--bg-card)] mt-auto">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24 md:pb-8 space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <BantayPresyoLogo className="w-7 h-7 shrink-0" />
+                <span className="font-extrabold text-[var(--ink)]">Bantay Presyo</span>
+              </div>
+              <p className="text-xs text-[var(--muted)] leading-relaxed max-w-xs">
+                Monthly Philippine wet-market food price forecasts to help you plan groceries and see what your peso budget is worth.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+                Navigate
+              </h3>
+              <ul className="space-y-1.5 text-xs text-[var(--muted)]">
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setTab("board")}
+                    className="hover:text-[var(--brand)] cursor-pointer"
+                  >
+                    Price Board
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBasketSubTab("budget");
+                      setTab("basket");
+                    }}
+                    className="hover:text-[var(--brand)] cursor-pointer"
+                  >
+                    Budget Worth (₱)
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerOpen(true)}
+                    className="hover:text-[var(--brand)] cursor-pointer"
+                  >
+                    Open My Basket ({basketSummary.count})
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setTab("accuracy")}
+                    className="hover:text-[var(--brand)] cursor-pointer"
+                  >
+                    Model Accuracy
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ink)]">
+                Data & Models
+              </h3>
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                World Bank Philippines RTFP (<span className="font-medium text-[var(--ink)]">PHL_2021_RTFP_v02_M</span>) · 109 markets · 32 food commodities. Powered by Linear Regression &amp; Decision Tree forecasts.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
+            <span>© 2026 Bantay Presyo · Group 7 Pamso ML Project</span>
+            <span>Estimates are guidance only and may vary by market stall.</span>
+          </div>
         </div>
       </footer>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-30 sm:hidden bg-[var(--bg-card)]/95 backdrop-blur border-t border-[var(--border)] pb-safe"
+        className="fixed bottom-0 inset-x-0 z-30 md:hidden bg-[var(--bg-card)]/95 backdrop-blur border-t border-[var(--border)] pb-safe"
       >
         <div className="grid grid-cols-3">
-          <button
-            type="button"
-            onClick={() => setTab("board")}
-            className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-              tab === "board" ? "text-[var(--brand)]" : "text-[var(--muted)]"
-            }`}
-          >
-            <Tag className="w-5 h-5" aria-hidden="true" />
-            <span>Prices</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab("basket")}
-            className={`relative min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-              tab === "basket" ? "text-[var(--brand)]" : "text-[var(--muted)]"
-            }`}
-          >
-            <span className="relative">
-              <ShoppingBasket className="w-5 h-5" aria-hidden="true" />
-              {basketSummary.count > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--brand)] text-white text-[10px] font-bold tabular-nums inline-flex items-center justify-center">
-                  {basketSummary.count}
-                </span>
-              )}
-            </span>
-            <span>Budget & Basket</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab("accuracy")}
-            className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
-              tab === "accuracy" ? "text-[var(--brand)]" : "text-[var(--muted)]"
-            }`}
-          >
-            <BarChart3 className="w-5 h-5" aria-hidden="true" />
-            <span>Accuracy</span>
-          </button>
+          {navItems.map(({ id, mobileLabel, icon: Icon }) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  if (id === "basket") setBasketSubTab("budget");
+                  setTab(id);
+                }}
+                className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  active ? "text-[var(--brand)]" : "text-[var(--muted)]"
+                }`}
+              >
+                <Icon className="w-5 h-5" aria-hidden="true" />
+                <span>{mobileLabel}</span>
+              </button>
+            );
+          })}
         </div>
       </nav>
 
