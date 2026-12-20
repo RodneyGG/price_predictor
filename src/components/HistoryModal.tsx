@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, Minus, TrendingDown, TrendingUp, X } from "lucide-react";
 import {
   fetchHistory,
@@ -28,11 +29,30 @@ interface ChartSlot {
   high?: number;
 }
 
+function buildNiceTicks(minVal: number, maxVal: number): { ticks: number[]; yMin: number; yMax: number } {
+  const span = Math.max(maxVal - minVal, 1);
+  const roughStep = span / 3;
+  const step = [1, 2, 5, 10, 20, 50, 100, 200].find((s) => s >= roughStep) ?? 200;
+  const yMin = Math.max(0, Math.floor(minVal / step) * step);
+  const yMax = Math.ceil(maxVal / step) * step;
+  const ticks: number[] = [];
+  for (let v = yMin; v <= yMax; v += step) {
+    ticks.push(v);
+  }
+  return { ticks, yMin, yMax };
+}
+
 export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
   const [data, setData] = useState<HistoryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useBodyScrollLock(Boolean(ticker));
 
@@ -98,11 +118,11 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     }
 
     const totalSlots = slots.length;
-    const w = 640;
-    const h = 250;
-    const padL = 54;
-    const padR = 24;
-    const padT = 32;
+    const w = 600;
+    const h = 260;
+    const padL = 56;
+    const padR = 20;
+    const padT = 36;
     const padB = 34;
 
     const allVals = [
@@ -111,11 +131,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       res.forecast.high,
       res.forecast.forecast,
     ];
-    const minVal = Math.min(...allVals);
-    const maxVal = Math.max(...allVals);
-    const span = Math.max(maxVal - minVal, 1);
-    const yMin = Math.max(0, minVal - span * 0.14);
-    const yMax = maxVal + span * 0.14;
+    const { ticks, yMin, yMax } = buildNiceTicks(Math.min(...allVals), Math.max(...allVals));
 
     const stepW = (w - padL - padR) / Math.max(totalSlots - 1, 1);
     const xOf = (idx: number) => padL + idx * stepW;
@@ -126,6 +142,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       .join(" ");
 
     const lastPt = validHist[validHist.length - 1];
+    const midIdx = Math.floor(res.points.length / 2);
     const fx = xOf(res.points.length);
     const fy = yOf(res.forecast.forecast);
     const fLo = yOf(res.forecast.low);
@@ -133,7 +150,15 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     const lx = xOf(lastPt.idx);
     const ly = yOf(lastPt.price);
 
-    const ticks = [yMin, (yMin + yMax) / 2, yMax];
+    const selectSlotFromClientX = (clientX: number) => {
+      const el = svgRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const svgX = ((clientX - rect.left) / rect.width) * w;
+      const rawIdx = Math.round((svgX - padL) / stepW);
+      setHoveredIdx(Math.max(0, Math.min(totalSlots - 1, rawIdx)));
+    };
 
     const activeSlot = hoveredIdx !== null ? slots[hoveredIdx] ?? null : null;
     const prevValidPrice = (() => {
@@ -153,12 +178,12 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
         : null;
 
     // Clamped tooltip pill position inside SVG
-    const pillW = 148;
-    const pillH = 24;
+    const pillW = 166;
+    const pillH = 26;
     const activeX = activeSlot ? xOf(activeSlot.idx) : 0;
     const activeY = activeSlot && activeSlot.price !== null ? yOf(activeSlot.price) : 0;
     const pillX = Math.max(padL, Math.min(activeX - pillW / 2, w - padR - pillW));
-    const pillY = Math.max(4, activeY - 36 < padT - 26 ? activeY + 12 : activeY - 36);
+    const pillY = Math.max(4, activeY - 38 < padT - 28 ? activeY + 12 : activeY - 38);
 
     return (
       <div className="space-y-2.5">
@@ -208,7 +233,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
           ) : (
             <>
               <span className="text-[var(--muted)]">
-                Hover or tap any month on the chart to see exact price
+                Tap or drag along the chart to inspect any month
               </span>
               <span className="text-xs text-[var(--muted)] tabular-nums">
                 {formatMonthYear(lastPt.month, true)} →{" "}
@@ -221,19 +246,26 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
         </div>
 
         <svg
+          ref={svgRef}
           viewBox={`0 0 ${w} ${h}`}
-          className="w-full h-auto select-none"
+          className="w-full h-auto select-none touch-none cursor-crosshair"
           role="img"
           aria-label={`24-month price trend and next-month forecast for ${res.commodity.name} in ${res.market.name}`}
           onMouseLeave={() => setHoveredIdx(null)}
+          onPointerDown={(e) => selectSlotFromClientX(e.clientX)}
+          onPointerMove={(e) => {
+            if (e.pointerType === "mouse" || e.buttons > 0) {
+              selectSlotFromClientX(e.clientX);
+            }
+          }}
         >
-          {ticks.map((t, i) => {
+          {ticks.map((t) => {
             const ty = yOf(t);
             return (
-              <g key={i}>
+              <g key={t}>
                 <line x1={padL} y1={ty} x2={w - padR} y2={ty} stroke="#E5E0D5" strokeDasharray="3 3" />
-                <text x={padL - 8} y={ty + 4} textAnchor="end" fontSize="11" fill="#52605B">
-                  ₱{t.toFixed(0)}
+                <text x={padL - 8} y={ty + 4.5} textAnchor="end" fontSize="13" fill="#52605B">
+                  ₱{t}
                 </text>
               </g>
             );
@@ -302,14 +334,14 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
                     y={pillY}
                     width={pillW}
                     height={pillH}
-                    rx="12"
+                    rx="13"
                     fill={activeSlot.isForecast ? "#0F6E56" : "#16231F"}
                   />
                   <text
                     x={pillX + pillW / 2}
-                    y={pillY + 15.5}
+                    y={pillY + 17}
                     textAnchor="middle"
-                    fontSize="11"
+                    fontSize="13"
                     fontWeight="700"
                     fill="#FFFFFF"
                   >
@@ -345,14 +377,14 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
             );
           })}
 
-          {/* X labels */}
-          <text x={xOf(0)} y={h - 10} textAnchor="start" fontSize="11" fill="#52605B">
+          {/* X labels (spaced so they never overlap on phones) */}
+          <text x={xOf(0)} y={h - 10} textAnchor="start" fontSize="13" fill="#52605B">
             {formatMonthYear(res.points[0]?.month ?? "", true)}
           </text>
-          <text x={lx} y={h - 10} textAnchor="middle" fontSize="11" fill="#52605B">
-            {formatMonthYear(lastPt.month, true)}
+          <text x={xOf(midIdx)} y={h - 10} textAnchor="middle" fontSize="13" fill="#52605B">
+            {formatMonthYear(res.points[midIdx]?.month ?? "", true)}
           </text>
-          <text x={fx} y={h - 10} textAnchor="end" fontSize="11" fontWeight="600" fill="#0F6E56">
+          <text x={fx} y={h - 10} textAnchor="end" fontSize="13" fontWeight="600" fill="#0F6E56">
             {formatMonthYear(res.forecast.month, true)}
           </text>
         </svg>
@@ -360,10 +392,12 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     );
   };
 
-  return (
+  if (!mounted) return null;
+
+  return createPortal(
     <div
       aria-hidden={!open}
-      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs overscroll-none p-0 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
+      className={`fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs overscroll-none p-0 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
         open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
       }`}
       role="dialog"
@@ -374,102 +408,110 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       }}
     >
       <div
-        className={`w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y pb-safe transition-all duration-300 ease-fluid will-change-transform ${
-          open ? "translate-y-0 sm:scale-100 opacity-100" : "translate-y-8 sm:translate-y-3 sm:scale-[0.96] opacity-0"
+        className={`w-full sm:max-w-2xl max-h-[88dvh] sm:max-h-[90vh] rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border-t sm:border border-[var(--border)] shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ease-fluid will-change-transform ${
+          open ? "translate-y-0 sm:scale-100 opacity-100" : "translate-y-full sm:translate-y-3 sm:scale-[0.96] opacity-0"
         }`}
       >
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="flex items-start gap-3">
-            {data && (
-              <CommodityIcon
-                ticker={data.commodity.ticker}
-                category={data.commodity.category}
-                size="lg"
-              />
-            )}
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">
-                24-Month Trend & Forecast
-              </p>
-              <h2 className="text-lg sm:text-xl font-bold text-[var(--ink)]">
-                {data ? `${data.commodity.name} (${data.commodity.unit})` : "Loading price history..."}
-              </h2>
+        {/* Pinned Header with mobile drag handle */}
+        <div className="shrink-0 pt-2.5 sm:pt-5 px-4 sm:px-6 pb-3 border-b border-[var(--border)]">
+          <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto mb-2.5 sm:hidden" aria-hidden="true" />
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
               {data && (
-                <p className="text-sm text-[var(--muted)]">
-                  {data.market.name}, {data.market.region}
-                </p>
+                <CommodityIcon
+                  ticker={data.commodity.ticker}
+                  category={data.commodity.category}
+                  size="md"
+                />
               )}
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--brand)]">
+                  24-Month Trend &amp; Forecast
+                </p>
+                <h2 className="text-base sm:text-xl font-bold text-[var(--ink)] leading-snug break-words">
+                  {data ? `${data.commodity.name} (${data.commodity.unit})` : "Loading price history..."}
+                </h2>
+                {data && (
+                  <p className="text-xs sm:text-sm text-[var(--muted)] truncate">
+                    {data.market.name}, {data.market.region}
+                  </p>
+                )}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close trend dialog"
+              className="shrink-0 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink)] transition-all duration-150 active:scale-95 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close trend dialog"
-            className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] hover:bg-[var(--bg-subtle)] text-[var(--ink)] transition-all duration-150 active:scale-95 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        {loading && (
-          <div className="flex items-center justify-center gap-2 py-16 text-[var(--muted)]">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Loading trend data...</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="rounded-xl bg-[var(--up-soft)] text-[var(--up)] p-4 text-sm font-medium">
-            {error}
-          </div>
-        )}
-
-        {!loading && !error && data && (
-          <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-5">
-              <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-3">
-                <p className="text-xs text-[var(--muted)]">Latest</p>
-                <p className="text-lg font-bold tabular-nums">{formatPhp(data.forecast.latest)}</p>
-              </div>
-              <div className="rounded-xl bg-[var(--brand-soft)] border border-[var(--brand)]/20 p-3">
-                <p className="text-xs text-[var(--brand)] font-medium">
-                  Forecast ({formatMonthYear(data.forecast.month, true)})
-                </p>
-                <p className="text-lg font-bold text-[var(--brand)] tabular-nums">
-                  {formatPhp(data.forecast.forecast)}
-                </p>
-              </div>
-              <div className="col-span-2 sm:col-span-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-3">
-                <p className="text-xs text-[var(--muted)]">Expected Range</p>
-                <p className="text-sm sm:text-base font-semibold tabular-nums">
-                  {formatPhp(data.forecast.low)} – {formatPhp(data.forecast.high)}
-                </p>
-              </div>
+        {/* Scrollable Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-3.5 sm:py-5 pb-safe">
+          {loading && (
+            <div className="flex items-center justify-center gap-2 py-16 text-[var(--muted)]">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>Loading trend data...</span>
             </div>
+          )}
 
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-3 mb-4">
-              {renderChart(data)}
+          {error && (
+            <div className="rounded-xl bg-[var(--up-soft)] text-[var(--up)] p-4 text-sm font-medium">
+              {error}
             </div>
+          )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                {data.forecast.delta > 0 ? (
-                  <TrendingUp className="w-4 h-4 text-[var(--up)]" aria-hidden="true" />
-                ) : data.forecast.delta < 0 ? (
-                  <TrendingDown className="w-4 h-4 text-[var(--down)]" aria-hidden="true" />
-                ) : (
-                  <Minus className="w-4 h-4" aria-hidden="true" />
-                )}
-                Expected change:{" "}
-                <span className="tabular-nums font-semibold text-[var(--ink)]">
-                  {formatSignedPhp(data.forecast.delta)} ({formatSignedPct(data.forecast.pct_change)})
+          {!loading && !error && data && (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 mb-3.5 sm:mb-4">
+                <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-2.5 sm:p-3">
+                  <p className="text-[11px] sm:text-xs text-[var(--muted)]">Latest</p>
+                  <p className="text-base sm:text-lg font-bold tabular-nums">{formatPhp(data.forecast.latest)}</p>
+                </div>
+                <div className="rounded-xl bg-[var(--brand-soft)] border border-[var(--brand)]/20 p-2.5 sm:p-3">
+                  <p className="text-[11px] sm:text-xs text-[var(--brand)] font-medium">
+                    Forecast ({formatMonthYear(data.forecast.month, true)})
+                  </p>
+                  <p className="text-base sm:text-lg font-bold text-[var(--brand)] tabular-nums">
+                    {formatPhp(data.forecast.forecast)}
+                  </p>
+                </div>
+                <div className="col-span-2 sm:col-span-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border)] p-2.5 sm:p-3">
+                  <p className="text-[11px] sm:text-xs text-[var(--muted)]">Expected low–high</p>
+                  <p className="text-sm sm:text-base font-semibold tabular-nums">
+                    {formatPhp(data.forecast.low)} – {formatPhp(data.forecast.high)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 sm:p-3 mb-3.5 sm:mb-4">
+                {renderChart(data)}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  {data.forecast.delta > 0 ? (
+                    <TrendingUp className="w-4 h-4 text-[var(--up)]" aria-hidden="true" />
+                  ) : data.forecast.delta < 0 ? (
+                    <TrendingDown className="w-4 h-4 text-[var(--down)]" aria-hidden="true" />
+                  ) : (
+                    <Minus className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  Expected change:{" "}
+                  <span className="tabular-nums font-semibold text-[var(--ink)]">
+                    {formatSignedPhp(data.forecast.delta)} ({formatSignedPct(data.forecast.pct_change)})
+                  </span>
                 </span>
-              </span>
-              <span>Model: {data.forecast.method}</span>
-            </div>
-          </>
-        )}
+                <span>Model: {data.forecast.method}</span>
+              </div>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
