@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { formatPhp, formatSignedPct, formatSignedPhp } from "@/lib/api";
 import type { PriceItem, PricesResponse } from "@/lib/types";
-import { CategoryIcon, CommodityIcon } from "./Icons";
+import { CategoryIcon, CommodityIcon, getCategoryPalette } from "./Icons";
 
 const CATEGORIES = [
   "All",
@@ -97,7 +97,7 @@ export function PriceBoard({
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Compact Symmetric Market Hero */}
-      <section className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 sm:p-5 space-y-4">
+      <section className="rounded-2xl bg-gradient-to-br from-[#F1F9F6] via-[#FFFFFF] to-[#FDF9F0] border border-[var(--brand)]/20 shadow-xs p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -256,22 +256,30 @@ export function PriceBoard({
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5 md:flex-wrap">
           {CATEGORIES.map((cat) => {
             const active = category === cat;
+            const palette = getCategoryPalette(cat);
             return (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`min-h-[36px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shrink-0 cursor-pointer ${
+                style={
+                  active && cat !== "All"
+                    ? { backgroundColor: palette.bg, color: palette.fg, borderColor: `${palette.fg}45` }
+                    : undefined
+                }
+                className={`min-h-[36px] px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors shrink-0 cursor-pointer border ${
                   active
-                    ? "bg-[var(--brand)] text-white"
-                    : "bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--brand)]/40"
+                    ? cat === "All"
+                      ? "bg-[var(--brand)] text-white border-[var(--brand)]"
+                      : "shadow-xs"
+                    : "bg-[var(--bg-surface)] border-[var(--border)] text-[var(--ink)] hover:border-[var(--brand)]/40"
                 }`}
               >
                 <CategoryIcon category={cat} />
                 <span>{cat}</span>
                 <span
                   className={`text-[11px] tabular-nums ${
-                    active ? "text-white/80" : "text-[var(--muted)]"
+                    active && cat === "All" ? "text-white/80" : "opacity-70"
                   }`}
                 >
                   {categoryCounts[cat] ?? 0}
@@ -320,7 +328,7 @@ export function PriceBoard({
             return (
               <article
                 key={item.ticker}
-                className={`rounded-2xl bg-[var(--bg-card)] border shadow-xs p-4 flex flex-col justify-between gap-3 transition-colors ${
+                className={`rounded-2xl bg-[var(--bg-card)] border shadow-xs hover:shadow-sm p-4 flex flex-col justify-between gap-3 transition-all ${
                   inBasket
                     ? "border-[var(--brand)]/45 ring-1 ring-[var(--brand)]/10"
                     : "border-[var(--border)] hover:border-[var(--brand)]/35"

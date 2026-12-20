@@ -21,6 +21,12 @@
   html,
   body {
     background-color: var(--bg-surface);
+    background-image: radial-gradient(
+      ellipse 80% 340px at 50% 0%,
+      rgba(15, 110, 86, 0.065),
+      transparent 70%
+    );
+    background-repeat: no-repeat;
     color: var(--ink);
     font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
     overflow-x: hidden;
