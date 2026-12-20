@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { formatPhp, formatSignedPct, formatSignedPhp } from "@/lib/api";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { Market, PriceItem } from "@/lib/types";
 import { CommodityIcon } from "./Icons";
 
@@ -55,6 +56,8 @@ export function BasketDrawer({
   onNotify,
 }: BasketDrawerProps) {
   const [copied, setCopied] = useState(false);
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open) return;
@@ -123,7 +126,7 @@ export function BasketDrawer({
   return (
     <div
       aria-hidden={!open}
-      className={`fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px] transition-[opacity,visibility] duration-300 ease-fluid ${
+      className={`fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[2px] overscroll-none transition-[opacity,visibility] duration-300 ease-fluid ${
         open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
       }`}
       role="dialog"
@@ -187,7 +190,7 @@ export function BasketDrawer({
         )}
 
         {/* Scrollable Items */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-5 py-4">
           {rows.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-12">
               <span className="w-14 h-14 rounded-2xl bg-[var(--bg-subtle)] text-[var(--muted)] inline-flex items-center justify-center">
