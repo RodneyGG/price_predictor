@@ -61,6 +61,18 @@ def test_history_and_metrics_endpoints() -> None:
     met_body = met_res.json()
     assert len(met_body["commodities"]) == 32
     assert met_body["summary"]["upgraded_wins"]["selected_model"] > met_body["summary"]["colab_baseline_wins"]["selected_on_val"]
+    assert "rice_traces" not in met_body
+    assert met_body["trace_market"]["geo_id"] == default_id
+    assert len(met_body["rice_trace"]) > 10
+
+    all_markets = client.get("/api/py/markets").json()["markets"]
+    other_market = next(m for m in all_markets if m["geo_id"] != default_id)
+    other_met = client.get("/api/py/metrics", params={"market_id": other_market["geo_id"]})
+    assert other_met.status_code == 200
+    other_body = other_met.json()
+    assert other_body["trace_market"]["geo_id"] == other_market["geo_id"]
+    assert len(other_body["rice_trace"]) > 10
+    assert "rice_traces" not in other_body
 
 
 def test_basket_happy_path_and_merges_duplicates() -> None:
@@ -133,6 +145,7 @@ def test_unknown_market_or_ticker_returns_404() -> None:
         ).status_code
         == 404
     )
+    assert client.get("/api/py/metrics", params={"market_id": "bad_market"}).status_code == 404
 
 
 def test_invalid_quantities_and_budgets_return_422() -> None:

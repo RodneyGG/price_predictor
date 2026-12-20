@@ -147,9 +147,8 @@ def budget(payload: BudgetRequest) -> dict:
 
 
 @app.get("/api/py/metrics")
-def metrics() -> dict:
-    store = get_store()
-    return {
-        "manifest": store.manifest,
-        **store.metrics,
-    }
+def metrics(market_id: str | None = Query(default=None, max_length=64)) -> dict:
+    try:
+        return get_store().get_metrics(market_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

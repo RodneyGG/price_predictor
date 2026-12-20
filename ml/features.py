@@ -58,11 +58,11 @@ _EXACT_META: dict[str, tuple[str, float, float]] = {
     "rice": ("Grains", 10.0, 0.34),
     "maize_yellow": ("Grains", 1.0, 0.0),
     "maize_white_flour": ("Grains", 1.0, 0.0),
-    "eggs": ("Meat & Poultry", 12.0, 0.14),
-    "meat_chicken_whole": ("Meat & Poultry", 1.0, 0.18),
-    "meat_pork": ("Meat & Poultry", 1.0, 0.14),
-    "meat_beef": ("Meat & Poultry", 0.5, 0.0),
-    "meat_beef_chops": ("Meat & Poultry", 0.5, 0.0),
+    "eggs": ("Meat, Poultry & Eggs", 12.0, 0.14),
+    "meat_chicken_whole": ("Meat, Poultry & Eggs", 1.0, 0.18),
+    "meat_pork": ("Meat, Poultry & Eggs", 1.0, 0.14),
+    "meat_beef": ("Meat, Poultry & Eggs", 0.5, 0.0),
+    "meat_beef_chops": ("Meat, Poultry & Eggs", 0.5, 0.0),
     "fish_tilapia": ("Fish & Seafood", 1.0, 0.10),
     "fish_milkfish": ("Fish & Seafood", 1.0, 0.0),
     "fish_roundscad": ("Fish & Seafood", 1.0, 0.0),
@@ -100,7 +100,7 @@ def commodity_metadata(ticker: str, full_name: str, unit: str) -> dict[str, obje
         if any(w in key for w in ("rice", "maize", "corn", "flour")):
             category, default_qty, staple_weight = "Grains", 1.0, 0.0
         elif any(w in key for w in ("meat", "beef", "pork", "chicken", "egg")):
-            category, default_qty, staple_weight = "Meat & Poultry", 1.0 if unit != "piece" else 12.0, 0.0
+            category, default_qty, staple_weight = "Meat, Poultry & Eggs", 1.0 if unit != "piece" else 12.0, 0.0
         elif any(w in key for w in ("fish", "anchov", "crab", "shrimp", "tilapia", "milkfish", "roundscad")):
             category, default_qty, staple_weight = "Fish & Seafood", 1.0, 0.0
         elif any(

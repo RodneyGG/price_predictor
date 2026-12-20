@@ -9,9 +9,9 @@ import { CommodityIcon } from "./Icons";
 const TICKER_CATEGORY_HINTS = (ticker: string, name: string): string => {
   const key = `${ticker} ${name}`.toLowerCase();
   if (key.includes("rice") || key.includes("maize") || key.includes("flour")) return "Grains";
-  if (key.includes("egg") && !key.includes("eggplant")) return "Meat & Poultry";
+  if (key.includes("egg") && !key.includes("eggplant")) return "Meat, Poultry & Eggs";
   if (key.includes("meat") || key.includes("beef") || key.includes("pork") || key.includes("chicken"))
-    return "Meat & Poultry";
+    return "Meat, Poultry & Eggs";
   if (key.includes("fish") || key.includes("anchov") || key.includes("crab") || key.includes("shrimp"))
     return "Fish & Seafood";
   if (
@@ -26,9 +26,22 @@ const TICKER_CATEGORY_HINTS = (ticker: string, name: string): string => {
   return "Vegetables";
 };
 
+function buildNiceTicks(minVal: number, maxVal: number): { ticks: number[]; yMin: number; yMax: number } {
+  const span = Math.max(maxVal - minVal, 1);
+  const roughStep = span / 3;
+  const step = [1, 2, 5, 10, 20, 50, 100].find((s) => s >= roughStep) ?? 100;
+  const yMin = Math.max(0, Math.floor(minVal / step) * step);
+  const yMax = Math.ceil(maxVal / step) * step;
+  const ticks: number[] = [];
+  for (let v = yMin; v <= yMax; v += step) {
+    ticks.push(v);
+  }
+  return { ticks, yMin, yMax };
+}
+
 type MetricSort = "accuracy" | "improvement" | "mae" | "name";
 
-export function ModelAccuracy() {
+export function ModelAccuracy({ marketId }: { marketId?: string }) {
   const [data, setData] = useState<MetricsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,9 +50,14 @@ export function ModelAccuracy() {
 
   useEffect(() => {
     let active = true;
-    fetchMetrics()
+    setLoading(true);
+    setHoveredIdx(null);
+    fetchMetrics(marketId)
       .then((res) => {
-        if (active) setData(res);
+        if (active) {
+          setData(res);
+          setError(null);
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Failed to load metrics");
@@ -50,7 +68,7 @@ export function ModelAccuracy() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [marketId]);
 
   const rows = useMemo(() => {
     if (!data) return [];
@@ -77,7 +95,7 @@ export function ModelAccuracy() {
     };
   }, [data]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="space-y-5" aria-hidden="true">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -109,8 +127,10 @@ export function ModelAccuracy() {
       ? `${formatMonthYear(testParts[0], true)} – ${formatMonthYear(testParts[1], true)}`
       : data.split.test;
 
+  const marketName = data.trace_market?.name ?? "Bulacan";
+
   const renderRiceTrace = () => {
-    const trace = data.bulacan_rice_trace;
+    const trace = data.rice_trace ?? data.bulacan_rice_trace;
     if (trace.length === 0) return null;
     const w = 720;
     const h = 240;
@@ -119,8 +139,7 @@ export function ModelAccuracy() {
     const padT = 28;
     const padB = 32;
     const vals = trace.flatMap((t) => [t.actual, t.baseline, t.upgraded]);
-    const yMin = Math.floor(Math.min(...vals) - 1);
-    const yMax = Math.ceil(Math.max(...vals) + 1);
+    const { ticks, yMin, yMax } = buildNiceTicks(Math.min(...vals), Math.max(...vals));
     const stepW = (w - padL - padR) / Math.max(trace.length - 1, 1);
     const xOf = (i: number) => padL + i * stepW;
     const yOf = (v: number) => padT + (1 - (v - yMin) / Math.max(yMax - yMin, 1)) * (h - padT - padB);
@@ -162,14 +181,14 @@ export function ModelAccuracy() {
           viewBox={`0 0 ${w} ${h}`}
           className="w-full h-auto select-none"
           role="img"
-          aria-label="Bulacan rice past test months comparing actual, model forecast, and last-month guess"
+          aria-label={`${marketName} rice past test months comparing actual, model forecast, and last-month guess`}
           onMouseLeave={() => setHoveredIdx(null)}
         >
-          {[yMin, (yMin + yMax) / 2, yMax].map((tick, i) => (
-            <g key={i}>
+          {ticks.map((tick) => (
+            <g key={tick}>
               <line x1={padL} y1={yOf(tick)} x2={w - padR} y2={yOf(tick)} stroke="#E5E0D5" strokeDasharray="3 3" />
               <text x={padL - 8} y={yOf(tick) + 4} textAnchor="end" fontSize="11" fill="#52605B">
-                ₱{tick.toFixed(0)}
+                ₱{tick}
               </text>
             </g>
           ))}
@@ -229,7 +248,7 @@ export function ModelAccuracy() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 transition-opacity duration-200 ease-fluid ${loading ? "opacity-60" : "opacity-100"}`}>
       {/* KPI Summary Cards — plain everyday language, equal height */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-2xl bg-[var(--brand-soft)] border border-[var(--brand)]/25 shadow-xs p-4 flex flex-col justify-between gap-1 transition-all duration-200 ease-fluid hover:-translate-y-0.5 hover:shadow-sm">
@@ -284,7 +303,7 @@ export function ModelAccuracy() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[var(--ink)]">
-              Bulacan Regular-Milled Rice · Past Accuracy Check
+              {marketName} Regular-Milled Rice · Past Accuracy Check
             </h3>
             <p className="text-xs text-[var(--muted)]">
               How closely the model tracked real monthly rice prices on unseen months.

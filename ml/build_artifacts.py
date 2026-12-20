@@ -176,6 +176,8 @@ def main() -> None:
     metrics_rows: list[dict[str, Any]] = []
     forecasts_out: dict[str, dict[str, dict[str, Any]]] = {gid: {} for gid in market_labels.index}
     bulacan_rice_trace: list[dict[str, Any]] = []
+    rice_trace_months: list[str] = []
+    rice_traces: dict[str, dict[str, list[float | None]]] = {}
     total_held_out_rows = 0
     colab_wins_lin = 0
     colab_wins_tree = 0
@@ -307,11 +309,30 @@ def main() -> None:
         )
 
         if ticker == "rice":
-            b_mask = test["geo_id"].eq(bulacan_id).to_numpy()
-            b_df = test.loc[b_mask].copy()
-            b_df["colab_linear"] = base_res["test_linear_pred"][b_mask]
-            b_df["upgraded"] = test_pred_price[b_mask]
-            b_df = b_df.sort_values("month")
+            all_rice = test.copy()
+            all_rice["colab_linear"] = base_res["test_linear_pred"]
+            all_rice["upgraded"] = test_pred_price
+            rice_trace_months = sorted({str(m) for m in all_rice["month"].unique()})
+
+            for gid, gdf in all_rice.groupby("geo_id", observed=True):
+                g_sorted = gdf.sort_values("month")
+                g_by_m = {str(r.month): r for r in g_sorted.itertuples(index=False)}
+                rice_traces[str(gid)] = {
+                    "actual": [
+                        _safe_round(g_by_m[m].closing_price, 2) if m in g_by_m else None
+                        for m in rice_trace_months
+                    ],
+                    "baseline": [
+                        _safe_round(g_by_m[m].price_lag_1, 2) if m in g_by_m else None
+                        for m in rice_trace_months
+                    ],
+                    "upgraded": [
+                        _safe_round(g_by_m[m].upgraded, 2) if m in g_by_m else None
+                        for m in rice_trace_months
+                    ],
+                }
+
+            b_df = all_rice.loc[all_rice["geo_id"].eq(bulacan_id)].sort_values("month")
             for row in b_df.itertuples(index=False):
                 bulacan_rice_trace.append(
                     {
@@ -447,6 +468,8 @@ def main() -> None:
         },
         "commodities": sorted(metrics_rows, key=lambda r: r["mae_improvement_pct"], reverse=True),
         "bulacan_rice_trace": bulacan_rice_trace,
+        "rice_trace_months": rice_trace_months,
+        "rice_traces": rice_traces,
     }
 
     manifest_out = {

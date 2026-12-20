@@ -17,6 +17,8 @@ import { formatPhp, formatSignedPct, formatSignedPhp } from "@/lib/api";
 import type { Market, PriceItem } from "@/lib/types";
 import { CommodityIcon } from "./Icons";
 
+const KG_STEPS = [0.25, 0.5, 1];
+
 interface BasketDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -25,6 +27,8 @@ interface BasketDrawerProps {
   latestLabel: string;
   itemsCatalog: PriceItem[];
   basket: Record<string, number>;
+  kgStep: number;
+  onChangeKgStep: (step: number) => void;
   onUpdateQty: (ticker: string, qty: number) => void;
   onRemoveItem: (ticker: string) => void;
   onClearBasket: () => void;
@@ -41,6 +45,8 @@ export function BasketDrawer({
   latestLabel,
   itemsCatalog,
   basket,
+  kgStep,
+  onChangeKgStep,
   onUpdateQty,
   onRemoveItem,
   onClearBasket,
@@ -173,7 +179,9 @@ export function BasketDrawer({
             </p>
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/80 tabular-nums pt-1 border-t border-white/15">
               <span>Now ({latestLabel}): {formatPhp(totals.latest)}</span>
-              <span>Range: {formatPhp(totals.low)} – {formatPhp(totals.high)}</span>
+              <span title="Expected lowest to highest forecast total">
+                Expected low–high: {formatPhp(totals.low)} – {formatPhp(totals.high)}
+              </span>
             </div>
           </div>
         )}
@@ -201,9 +209,32 @@ export function BasketDrawer({
               </button>
             </div>
           ) : (
-            <ul className="divide-y divide-[var(--border)]">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)] text-[11px] text-[var(--muted)]">
+                <span className="font-semibold text-[var(--ink)]">Qty step (kg)</span>
+                <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-0.5 border border-[var(--border)]">
+                  {KG_STEPS.map((s) => {
+                    const active = kgStep === s;
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => onChangeKgStep(s)}
+                        className={`min-h-[26px] px-2 rounded-md text-[11px] font-semibold tabular-nums transition-all duration-150 cursor-pointer ${
+                          active
+                            ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
+                            : "text-[var(--muted)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <ul className="divide-y divide-[var(--border)]">
               {rows.map(({ meta, qty, forecastCost, diff }) => {
-                const step = meta.unit === "piece" ? 1 : 0.5;
+                const step = meta.unit === "piece" ? 1 : kgStep;
                 return (
                   <li key={meta.ticker} className="py-3.5 first:pt-0 space-y-2.5">
                     <div className="flex items-start justify-between gap-2.5">
@@ -241,7 +272,12 @@ export function BasketDrawer({
                         <button
                           type="button"
                           onClick={() => onUpdateQty(meta.ticker, Math.max(0, Number((qty - step).toFixed(2))))}
-                          aria-label={`Decrease quantity of ${meta.name}`}
+                          aria-label={
+                            qty <= step
+                              ? `Remove ${meta.name} from basket`
+                              : `Decrease quantity of ${meta.name} by ${step} ${meta.unit}`
+                          }
+                          title={qty <= step ? "Removes item (with Undo)" : `Subtract ${step} ${meta.unit}`}
                           className="min-w-[38px] min-h-[38px] inline-flex items-center justify-center rounded-l-xl hover:bg-[var(--bg-subtle)] transition-all duration-150 ease-fluid active:scale-[0.97] cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -272,6 +308,7 @@ export function BasketDrawer({
                 );
               })}
             </ul>
+            </div>
           )}
         </div>
 
