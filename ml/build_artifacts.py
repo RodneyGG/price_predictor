@@ -1,4 +1,4 @@
-"""Train upgraded log-return models and emit compact JSON artifacts for Vercel/FastAPI."""
+"""Train log-return Linear Regression & Decision Tree models and emit JSON artifacts."""
 
 from __future__ import annotations
 
@@ -12,9 +12,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.linear_model import HuberRegressor, LinearRegression, Ridge
+from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -28,7 +27,6 @@ from ml.features import (
     BASE_CATEGORICAL,
     BASE_FEATURES,
     BASE_LAGS,
-    NUMERIC_ENGINEERED_FEATURES,
     RELEASE,
     build_all_panels,
     commodity_metadata,
@@ -38,16 +36,54 @@ from ml.features import (
     split_by_date,
 )
 
-try:
-    from lightgbm import LGBMRegressor
-
-    HAS_LGBM = True
-except ImportError:
-    HAS_LGBM = False
-
 OUT_DIR = Path(__file__).resolve().parent.parent / "api" / "data"
-TREE_OPTIONS = list(product([4, 8, 12], [20, 60, 120]))
-SHRINK_GRID = [0.0, 0.25, 0.5, 0.75, 1.0]
+BASE_TREE_OPTIONS = list(product([4, 8, 12], [20, 60, 120]))
+
+# Clean, leakage-free engineered feature sets (strictly <= t-1)
+MINIMAL_FEATURES = ["ret_1", "nat_ret_1", "gap_vs_nat", "sin_m1", "cos_m1"]
+COMPACT_FEATURES = [
+    "ret_1",
+    "log_ratio_ma3",
+    "log_ratio_ma6",
+    "sin_m1",
+    "cos_m1",
+    "nat_ret_1",
+    "reg_ret_1",
+    "gap_vs_nat",
+    "gap_vs_reg",
+]
+FULL_FEATURES = [
+    "ret_1",
+    "ret_2",
+    "ret_3",
+    "ret_6",
+    "ret_12",
+    "ret_accel",
+    "log_ratio_ma3",
+    "log_ratio_ma6",
+    "log_ratio_ma12",
+    "vol_3",
+    "vol_6",
+    "sin_m1",
+    "cos_m1",
+    "sin_m2",
+    "cos_m2",
+    "nat_ret_1",
+    "nat_ret_3",
+    "reg_ret_1",
+    "gap_vs_nat",
+    "gap_vs_reg",
+    "basket_nat_ret_1",
+    "basket_mkt_ret_1",
+    "has_source_lag_1",
+]
+LR_FEATURE_SETS = [
+    ("minimal", MINIMAL_FEATURES),
+    ("compact", COMPACT_FEATURES),
+    ("full", FULL_FEATURES),
+]
+DT_DEPTHS = (2, 3, 4, 5)
+DT_LEAVES = (100, 200, 400)
 
 
 def _make_base_preprocessor(*, scale_prices: bool) -> ColumnTransformer:
@@ -60,55 +96,12 @@ def _make_base_preprocessor(*, scale_prices: bool) -> ColumnTransformer:
     )
 
 
-def _make_linear_return_preprocessor() -> ColumnTransformer:
-    num_pipe = Pipeline(
-        [
-            ("imputer", SimpleImputer(strategy="median")),
-            ("scaler", StandardScaler()),
-        ]
-    )
-    return ColumnTransformer(
-        [
-            ("categories", OneHotEncoder(handle_unknown="ignore", drop="first"), BASE_CATEGORICAL),
-            ("nums", num_pipe, NUMERIC_ENGINEERED_FEATURES),
-        ]
-    )
-
-
-def _make_l1_booster(seed: int = 42, is_global: bool = False):
-    if HAS_LGBM:
-        return LGBMRegressor(
-            objective="regression_l1",
-            n_estimators=550 if is_global else 260,
-            learning_rate=0.04 if is_global else 0.03,
-            num_leaves=31 if is_global else 15,
-            min_child_samples=80 if is_global else 50,
-            subsample=0.8,
-            subsample_freq=1,
-            colsample_bytree=0.8,
-            reg_alpha=0.1,
-            reg_lambda=1.0,
-            random_state=seed,
-            n_jobs=-1,
-            verbose=-1,
-        )
-    return HistGradientBoostingRegressor(
-        loss="absolute_error",
-        max_iter=300 if is_global else 180,
-        learning_rate=0.04,
-        max_leaf_nodes=31 if is_global else 15,
-        min_samples_leaf=60,
-        l2_regularization=1.0,
-        random_state=seed,
-    )
-
-
 def _eval_group7_baselines(
     train: pd.DataFrame,
     val: pd.DataFrame,
     test: pd.DataFrame,
 ) -> dict[str, Any]:
-    """Reproduce original Group 7 Colab baselines exactly on the same split."""
+    """Reproduce original Group 7 Colab raw-price baselines on the exact same split."""
     y_train = train["closing_price"].to_numpy()
     y_val = val["closing_price"].to_numpy()
     y_test = test["closing_price"].to_numpy()
@@ -127,7 +120,7 @@ def _eval_group7_baselines(
     x_te_t = tree_prep.transform(test[BASE_FEATURES])
     best_tree = None
     best_tree_val_mae = np.inf
-    for depth, leaf in TREE_OPTIONS:
+    for depth, leaf in BASE_TREE_OPTIONS:
         cand = DecisionTreeRegressor(random_state=42, max_depth=depth, min_samples_leaf=leaf)
         cand.fit(x_tr_t, y_train)
         mae = mean_absolute_error(y_val, np.maximum(cand.predict(x_va_t), 0.0))
@@ -157,102 +150,6 @@ def _eval_group7_baselines(
     }
 
 
-def _select_blend(
-    val_preds: dict[str, np.ndarray],
-    val_lag1: np.ndarray,
-    val_y_price: np.ndarray,
-) -> tuple[str, dict[str, float], float, float]:
-    """Choose best single model or 2-model convex blend + shrinkage on validation MAE."""
-    names = list(val_preds.keys())
-    best_mae = float(mean_absolute_error(val_y_price, val_lag1))
-    best_label = "Latest price"
-    best_weights: dict[str, float] = {}
-    best_alpha = 0.0
-
-    # Single models with shrinkage
-    for name in names:
-        r_pred = val_preds[name]
-        for alpha in SHRINK_GRID[1:]:
-            price_pred = reconstruct_price(val_lag1, alpha * r_pred)
-            mae = float(mean_absolute_error(val_y_price, price_pred))
-            if mae < best_mae - 1e-6:
-                best_mae = mae
-                best_label = name if alpha == 1.0 else f"{name} (shrunk {int(alpha * 100)}%)"
-                best_weights = {name: 1.0}
-                best_alpha = alpha
-
-    # Pairwise equal/weighted blends + all-model average with shrinkage
-    candidates: list[tuple[str, dict[str, float]]] = []
-    for i, n1 in enumerate(names):
-        for n2 in names[i + 1 :]:
-            candidates.append((f"Ensemble ({n1} + {n2})", {n1: 0.5, n2: 0.5}))
-            candidates.append((f"Ensemble (70% {n1} + 30% {n2})", {n1: 0.7, n2: 0.3}))
-            candidates.append((f"Ensemble (30% {n1} + 70% {n2})", {n1: 0.3, n2: 0.7}))
-    eq_w = 1.0 / len(names)
-    candidates.append(("Ensemble (All)", {n: eq_w for n in names}))
-
-    for label, weights in candidates:
-        blended = sum(w * val_preds[n] for n, w in weights.items())
-        for alpha in SHRINK_GRID[1:]:
-            price_pred = reconstruct_price(val_lag1, alpha * blended)
-            mae = float(mean_absolute_error(val_y_price, price_pred))
-            if mae < best_mae - 1e-6:
-                best_mae = mae
-                best_label = label if alpha == 1.0 else f"{label} ({int(alpha * 100)}%)"
-                best_weights = weights
-                best_alpha = alpha
-
-    return best_label, best_weights, best_alpha, best_mae
-
-
-def _fit_global_lgbm(
-    panels: dict[str, tuple[pd.DataFrame, pd.DataFrame]],
-    tickers: list[str],
-    train_end: pd.Period,
-    val_end: pd.Period,
-    *,
-    full_history: bool = False,
-) -> tuple[Any, dict[str, int], dict[str, int]]:
-    """Fit a single multi-commodity L1 LightGBM across all 32 commodities."""
-    ticker_to_id = {t: i for i, t in enumerate(tickers)}
-    frames = []
-    geo_codes: set[str] = set()
-    for t in tickers:
-        hist = panels[t][0]
-        if full_history:
-            part = hist
-        else:
-            part = hist.loc[hist["month"].le(train_end)]
-        frames.append(part)
-        geo_codes.update(part["geo_id"].unique().tolist())
-
-    geo_to_id = {g: i for i, g in enumerate(sorted(geo_codes))}
-    train_df = pd.concat(frames, ignore_index=True)
-    x = train_df[NUMERIC_ENGINEERED_FEATURES].copy()
-    x["commodity_id"] = train_df["commodity"].map(ticker_to_id).astype(int)
-    x["geo_code"] = train_df["geo_id"].map(geo_to_id).fillna(-1).astype(int)
-    x["calendar_month"] = train_df["calendar_month"].astype(int)
-    y = train_df["log_ret_target"].to_numpy()
-
-    model = _make_l1_booster(seed=42, is_global=True)
-    model.fit(x, y)
-    return model, ticker_to_id, geo_to_id
-
-
-def _global_predict(
-    model: Any,
-    frame: pd.DataFrame,
-    ticker: str,
-    ticker_to_id: dict[str, int],
-    geo_to_id: dict[str, int],
-) -> np.ndarray:
-    x = frame[NUMERIC_ENGINEERED_FEATURES].copy()
-    x["commodity_id"] = ticker_to_id[ticker]
-    x["geo_code"] = frame["geo_id"].map(geo_to_id).fillna(-1).astype(int)
-    x["calendar_month"] = frame["calendar_month"].astype(int)
-    return np.asarray(model.predict(x), dtype=float)
-
-
 def _format_month_label(period: pd.Period) -> str:
     return period.strftime("%B %Y")
 
@@ -273,11 +170,8 @@ def main() -> None:
     print(
         f"Data ready: {len(market_labels)} markets, {len(tickers)} commodities, "
         f"split train<={train_end}, val<={val_end}, test={val_end + 1}..{all_months[-1]}, "
-        f"forecast={forecast_month}, LGBM={'yes' if HAS_LGBM else 'no (HistGBR fallback)'}"
+        f"forecast={forecast_month} | Models: Linear Regression & Decision Tree"
     )
-
-    print("Training global multi-commodity L1 model (train split)...")
-    global_model, t2id, g2id = _fit_global_lgbm(panels, tickers, train_end, val_end, full_history=False)
 
     metrics_rows: list[dict[str, Any]] = []
     forecasts_out: dict[str, dict[str, dict[str, Any]]] = {gid: {} for gid in market_labels.index}
@@ -287,13 +181,13 @@ def main() -> None:
     colab_wins_tree = 0
     colab_wins_sel = 0
     upgraded_wins = 0
-    ensemble_wins = 0
+    lr_chosen_count = 0
+    dt_chosen_count = 0
 
-    # Store per-commodity winning blend spec for full-history refit
-    chosen_specs: dict[str, tuple[str, dict[str, float], float, float, float]] = {}
+    chosen_specs: dict[str, dict[str, Any]] = {}
 
     for ticker in tickers:
-        hist, future = panels[ticker]
+        hist, _ = panels[ticker]
         train, val, test = split_by_date(hist, train_end, val_end)
         if train.empty or val.empty or test.empty:
             raise ValueError(f"Insufficient split rows for {ticker}")
@@ -307,84 +201,94 @@ def main() -> None:
         if base_res["selected_mae"] < base_res["latest_mae"]:
             colab_wins_sel += 1
 
-        # Prepare upgraded engineered features
-        lin_prep = _make_linear_return_preprocessor()
-        x_tr_lin = lin_prep.fit_transform(train[NUMERIC_ENGINEERED_FEATURES + BASE_CATEGORICAL])
-        x_va_lin = lin_prep.transform(val[NUMERIC_ENGINEERED_FEATURES + BASE_CATEGORICAL])
-        x_te_lin = lin_prep.transform(test[NUMERIC_ENGINEERED_FEATURES + BASE_CATEGORICAL])
-
-        y_tr_ret = train["log_ret_target"].to_numpy()
+        y_tr_ret = np.clip(train["log_ret_target"].to_numpy(), -0.25, 0.25)
         y_va_price = val["closing_price"].to_numpy()
         y_te_price = test["closing_price"].to_numpy()
         va_lag1 = val["price_lag_1"].to_numpy()
         te_lag1 = test["price_lag_1"].to_numpy()
 
-        # Model 1: Huber (robust L1/L2) on log-returns
-        huber = HuberRegressor(alpha=1.0, max_iter=500, epsilon=1.35)
-        huber.fit(x_tr_lin, y_tr_ret)
-        va_huber = np.asarray(huber.predict(x_va_lin), dtype=float)
-        te_huber = np.asarray(huber.predict(x_te_lin), dtype=float)
+        # Model 1: Linear Regression on log-returns (feature set tuned on validation MAE)
+        best_lr_val_mae = np.inf
+        best_lr_feats = COMPACT_FEATURES
+        best_lr_va_ret = np.zeros_like(va_lag1, dtype=float)
+        best_lr_te_ret = np.zeros_like(te_lag1, dtype=float)
+        for _, fset in LR_FEATURE_SETS:
+            lr_pipe = Pipeline(
+                [
+                    ("imputer", SimpleImputer(strategy="median")),
+                    ("scaler", StandardScaler()),
+                    ("lr", LinearRegression()),
+                ]
+            )
+            lr_pipe.fit(train[fset], y_tr_ret)
+            va_ret = np.asarray(lr_pipe.predict(val[fset]), dtype=float)
+            va_mae = float(mean_absolute_error(y_va_price, reconstruct_price(va_lag1, va_ret)))
+            if va_mae < best_lr_val_mae:
+                best_lr_val_mae = va_mae
+                best_lr_feats = fset
+                best_lr_va_ret = va_ret
+                best_lr_te_ret = np.asarray(lr_pipe.predict(test[fset]), dtype=float)
 
-        # Model 2: Ridge (tuned on val MAE) on log-returns
-        best_ridge_alpha = 50.0
-        best_ridge_mae = np.inf
-        best_ridge = None
-        for r_alpha in (1.0, 10.0, 50.0, 200.0):
-            r_model = Ridge(alpha=r_alpha, random_state=42)
-            r_model.fit(x_tr_lin, y_tr_ret)
-            r_pred = np.asarray(r_model.predict(x_va_lin), dtype=float)
-            r_mae = float(mean_absolute_error(y_va_price, reconstruct_price(va_lag1, r_pred)))
-            if r_mae < best_ridge_mae:
-                best_ridge_mae = r_mae
-                best_ridge_alpha = r_alpha
-                best_ridge = r_model
-        va_ridge = np.asarray(best_ridge.predict(x_va_lin), dtype=float)
-        te_ridge = np.asarray(best_ridge.predict(x_te_lin), dtype=float)
+        # Model 2: Shallow pruned Decision Tree on log-returns (tuned on validation MAE)
+        dt_imp = SimpleImputer(strategy="median")
+        x_tr_dt = dt_imp.fit_transform(train[COMPACT_FEATURES])
+        x_va_dt = dt_imp.transform(val[COMPACT_FEATURES])
+        x_te_dt = dt_imp.transform(test[COMPACT_FEATURES])
 
-        # Model 3: Local LightGBM (L1) on log-returns
-        x_tr_gb = train[NUMERIC_ENGINEERED_FEATURES + ["calendar_month"]]
-        x_va_gb = val[NUMERIC_ENGINEERED_FEATURES + ["calendar_month"]]
-        x_te_gb = test[NUMERIC_ENGINEERED_FEATURES + ["calendar_month"]]
-        local_gb = _make_l1_booster(seed=42, is_global=False)
-        local_gb.fit(x_tr_gb, y_tr_ret)
-        va_lgb = np.asarray(local_gb.predict(x_va_gb), dtype=float)
-        te_lgb = np.asarray(local_gb.predict(x_te_gb), dtype=float)
+        best_dt_val_mae = np.inf
+        best_dt_depth = 3
+        best_dt_leaf = 200
+        best_dt_va_ret = np.zeros_like(va_lag1, dtype=float)
+        best_dt_te_ret = np.zeros_like(te_lag1, dtype=float)
+        for depth in DT_DEPTHS:
+            for leaf in DT_LEAVES:
+                dt = DecisionTreeRegressor(
+                    max_depth=depth,
+                    min_samples_leaf=leaf,
+                    random_state=42,
+                ).fit(x_tr_dt, y_tr_ret)
+                va_ret = np.asarray(dt.predict(x_va_dt), dtype=float)
+                va_mae = float(mean_absolute_error(y_va_price, reconstruct_price(va_lag1, va_ret)))
+                if va_mae < best_dt_val_mae:
+                    best_dt_val_mae = va_mae
+                    best_dt_depth = depth
+                    best_dt_leaf = leaf
+                    best_dt_va_ret = va_ret
+                    best_dt_te_ret = np.asarray(dt.predict(x_te_dt), dtype=float)
 
-        # Model 4: Global Multi-Commodity LightGBM (L1)
-        va_glb = _global_predict(global_model, val, ticker, t2id, g2id)
-        te_glb = _global_predict(global_model, test, ticker, t2id, g2id)
-
-        val_map = {"Huber": va_huber, "Ridge": va_ridge, "LightGBM": va_lgb, "GlobalLGBM": va_glb}
-        test_map = {"Huber": te_huber, "Ridge": te_ridge, "LightGBM": te_lgb, "GlobalLGBM": te_glb}
-
-        chosen_label, weights, shrink_alpha, _ = _select_blend(val_map, va_lag1, y_va_price)
-
-        if shrink_alpha == 0.0 or not weights:
-            val_ret_blend = np.zeros_like(va_lag1, dtype=float)
-            test_ret_blend = np.zeros_like(te_lag1, dtype=float)
+        # Pick strictly between Linear Regression and Decision Tree on validation MAE
+        if best_lr_val_mae <= best_dt_val_mae:
+            chosen_method = "Linear Regression"
+            val_ret_pred = best_lr_va_ret
+            test_ret_pred = best_lr_te_ret
+            lr_chosen_count += 1
         else:
-            val_ret_blend = shrink_alpha * sum(w * val_map[n] for n, w in weights.items())
-            test_ret_blend = shrink_alpha * sum(w * test_map[n] for n, w in weights.items())
+            chosen_method = "Decision Tree"
+            val_ret_pred = best_dt_va_ret
+            test_ret_pred = best_dt_te_ret
+            dt_chosen_count += 1
 
-        # Conformal interval half-width in log-return space (90th percentile of val residuals)
         val_true_ret = val["log_ret_target"].to_numpy()
-        val_abs_resid = np.abs(val_true_ret - val_ret_blend)
-        q90_log = float(np.nanquantile(val_abs_resid, 0.90))
-        q90_log = float(np.clip(q90_log, 0.01, 0.45))
+        q90_log = float(np.clip(np.nanquantile(np.abs(val_true_ret - val_ret_pred), 0.90), 0.01, 0.45))
 
-        test_pred_price = reconstruct_price(te_lag1, test_ret_blend)
+        test_pred_price = reconstruct_price(te_lag1, test_ret_pred)
         upgraded_mae = float(mean_absolute_error(y_te_price, test_pred_price))
-        upgraded_mape = float(np.mean(np.abs(y_te_price - test_pred_price) / np.maximum(y_te_price, 1e-6)) * 100.0)
+        upgraded_mape = float(
+            np.mean(np.abs(y_te_price - test_pred_price) / np.maximum(y_te_price, 1e-6)) * 100.0
+        )
         latest_mae = base_res["latest_mae"]
         imp_pct = (latest_mae - upgraded_mae) / max(latest_mae, 1e-9) * 100.0
         beats_baseline = upgraded_mae < latest_mae
-
         if beats_baseline:
             upgraded_wins += 1
-        if "Ensemble" in chosen_label:
-            ensemble_wins += 1
 
-        chosen_specs[ticker] = (chosen_label, weights, shrink_alpha, best_ridge_alpha, q90_log)
+        chosen_specs[ticker] = {
+            "method": chosen_method,
+            "lr_feats": best_lr_feats,
+            "dt_depth": best_dt_depth,
+            "dt_leaf": best_dt_leaf,
+            "q90_log": q90_log,
+        }
 
         metrics_rows.append(
             {
@@ -396,7 +300,7 @@ def main() -> None:
                 "colab_tree_mae": _safe_round(base_res["tree_mae"], 4),
                 "upgraded_mae": _safe_round(upgraded_mae, 4),
                 "upgraded_mape": _safe_round(upgraded_mape, 2),
-                "upgraded_method": chosen_label,
+                "upgraded_method": chosen_method,
                 "mae_improvement_pct": _safe_round(imp_pct, 2),
                 "beats_baseline": bool(beats_baseline),
             }
@@ -420,49 +324,42 @@ def main() -> None:
                 )
 
         print(
-            f"  {ticker:20s} | Base {latest_mae:6.3f} | ColabLin {base_res['linear_mae']:6.3f} "
-            f"| Upgr {upgraded_mae:6.3f} ({imp_pct:+5.1f}%) | {chosen_label}"
+            f"  {ticker:20s} | Base {latest_mae:6.3f} | Sel {upgraded_mae:6.3f} "
+            f"({imp_pct:+5.1f}%) | Acc {100.0 - upgraded_mape:5.2f}% | {chosen_method}"
         )
 
     # Full-history refit for next-month forecasts
-    print("\nRefitting global model on full history for next-month forecasts...")
-    full_global_model, full_t2id, full_g2id = _fit_global_lgbm(
-        panels, tickers, train_end, val_end, full_history=True
-    )
-
+    print("\nRefitting winning Linear Regression / Decision Tree models on full history...")
     for ticker in tickers:
         hist, future = panels[ticker]
-        chosen_label, weights, shrink_alpha, ridge_alpha, q90_log = chosen_specs[ticker]
         if future.empty:
             continue
-
+        spec = chosen_specs[ticker]
+        y_full_ret = np.clip(hist["log_ret_target"].to_numpy(), -0.25, 0.25)
         f_lag1 = future["price_lag_1"].to_numpy()
-        if shrink_alpha == 0.0 or not weights:
-            pred_ret = np.zeros(len(future), dtype=float)
+
+        if spec["method"] == "Linear Regression":
+            fset = spec["lr_feats"]
+            lr_full = Pipeline(
+                [
+                    ("imputer", SimpleImputer(strategy="median")),
+                    ("scaler", StandardScaler()),
+                    ("lr", LinearRegression()),
+                ]
+            ).fit(hist[fset], y_full_ret)
+            pred_ret = np.asarray(lr_full.predict(future[fset]), dtype=float)
         else:
-            preds_full: dict[str, np.ndarray] = {}
-            if "Huber" in weights or "Ridge" in weights:
-                lin_prep_f = _make_linear_return_preprocessor()
-                x_full_lin = lin_prep_f.fit_transform(hist[NUMERIC_ENGINEERED_FEATURES + BASE_CATEGORICAL])
-                x_fut_lin = lin_prep_f.transform(future[NUMERIC_ENGINEERED_FEATURES + BASE_CATEGORICAL])
-                y_full_ret = hist["log_ret_target"].to_numpy()
-                if "Huber" in weights:
-                    h_full = HuberRegressor(alpha=1.0, max_iter=500, epsilon=1.35).fit(x_full_lin, y_full_ret)
-                    preds_full["Huber"] = np.asarray(h_full.predict(x_fut_lin), dtype=float)
-                if "Ridge" in weights:
-                    r_full = Ridge(alpha=ridge_alpha, random_state=42).fit(x_full_lin, y_full_ret)
-                    preds_full["Ridge"] = np.asarray(r_full.predict(x_fut_lin), dtype=float)
-            if "LightGBM" in weights:
-                gb_full = _make_l1_booster(seed=42, is_global=False)
-                gb_full.fit(hist[NUMERIC_ENGINEERED_FEATURES + ["calendar_month"]], hist["log_ret_target"].to_numpy())
-                preds_full["LightGBM"] = np.asarray(
-                    gb_full.predict(future[NUMERIC_ENGINEERED_FEATURES + ["calendar_month"]]), dtype=float
-                )
-            if "GlobalLGBM" in weights:
-                preds_full["GlobalLGBM"] = _global_predict(full_global_model, future, ticker, full_t2id, full_g2id)
+            dt_imp_f = SimpleImputer(strategy="median")
+            x_full = dt_imp_f.fit_transform(hist[COMPACT_FEATURES])
+            x_fut = dt_imp_f.transform(future[COMPACT_FEATURES])
+            dt_full = DecisionTreeRegressor(
+                max_depth=spec["dt_depth"],
+                min_samples_leaf=spec["dt_leaf"],
+                random_state=42,
+            ).fit(x_full, y_full_ret)
+            pred_ret = np.asarray(dt_full.predict(x_fut), dtype=float)
 
-            pred_ret = shrink_alpha * sum(w * preds_full[n] for n, w in weights.items())
-
+        q90_log = spec["q90_log"]
         f_price = reconstruct_price(f_lag1, pred_ret)
         f_low = reconstruct_price(f_lag1, pred_ret - q90_log)
         f_high = reconstruct_price(f_lag1, pred_ret + q90_log)
@@ -470,9 +367,8 @@ def main() -> None:
         for idx, gid in enumerate(future["geo_id"].tolist()):
             latest_p = _safe_round(f_lag1[idx], 2)
             fore_p = _safe_round(f_price[idx], 2)
-            low_p = _safe_round(min(f_low[idx], fore_p), 2)
+            low_p = max(0.0, _safe_round(min(f_low[idx], fore_p), 2))
             high_p = _safe_round(max(f_high[idx], fore_p), 2)
-            low_p = max(0.0, low_p)
             delta = _safe_round(fore_p - latest_p, 2)
             pct = _safe_round((delta / latest_p * 100.0) if latest_p > 0 else 0.0, 2)
             forecasts_out[gid][ticker] = {
@@ -482,10 +378,9 @@ def main() -> None:
                 "high": high_p,
                 "delta": delta,
                 "pct_change": pct,
-                "method": chosen_label,
+                "method": spec["method"],
             }
 
-    # Drop any market with no forecasts (should still be 109)
     market_static = (
         market.drop_duplicates("geo_id")[["geo_id", "mkt_name", "adm1_name", "lat", "lon"]]
         .sort_values("mkt_name")
@@ -506,7 +401,6 @@ def main() -> None:
         for ticker, row in food.iterrows()
     ]
 
-    # Last 24 months history for sparklines/modal chart
     hist_months = sorted(market["month"].unique())[-24:]
     hist_month_strs = [str(m) for m in hist_months]
     hist_slice = market.loc[market["month"].isin(hist_months)].copy()
@@ -529,6 +423,7 @@ def main() -> None:
         history_series[str(gid)] = t_map
 
     improvements = [r["mae_improvement_pct"] for r in metrics_rows]
+    mapes = [r["upgraded_mape"] for r in metrics_rows]
     metrics_out = {
         "split": {
             "train": f"{all_months[0]} to {train_end}",
@@ -545,7 +440,7 @@ def main() -> None:
             },
             "upgraded_wins": {
                 "selected_model": int(upgraded_wins),
-                "ensemble": int(ensemble_wins),
+                "ensemble": 0,
             },
             "avg_mae_reduction_pct": _safe_round(float(np.mean(improvements)), 2),
             "median_mae_reduction_pct": _safe_round(float(np.median(improvements)), 2),
@@ -564,11 +459,7 @@ def main() -> None:
         "market_count": len(markets_out),
         "commodity_count": len(commodities_out),
         "default_market_id": str(bulacan_id),
-        "model_pipeline": (
-            "Log-Return L1 Shrinkage Ensemble (Huber + Ridge + LightGBM + Global LightGBM)"
-            if HAS_LGBM
-            else "Log-Return L1 Shrinkage Ensemble (Huber + Ridge + HistGBR + Global HistGBR)"
-        ),
+        "model_pipeline": "Log-Return Linear Regression & Decision Tree (scikit-learn)",
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
 
@@ -592,8 +483,9 @@ def main() -> None:
 
     print(
         f"\nTOTAL artifacts size: {total_bytes / (1024 * 1024):.2f} MB\n"
-        f"Colab baseline wins (vs Latest price): Linear={colab_wins_lin}/32, Tree={colab_wins_tree}/32, Val-Selected={colab_wins_sel}/32\n"
-        f"Upgraded pipeline wins (vs Latest price): {upgraded_wins}/32 (Ensembles: {ensemble_wins}), "
+        f"Selected models: Linear Regression={lr_chosen_count}/32, Decision Tree={dt_chosen_count}/32\n"
+        f"Wins vs Latest-price baseline: {upgraded_wins}/32 (raw baseline: Linear={colab_wins_lin}/32, Tree={colab_wins_tree}/32, Val-Sel={colab_wins_sel}/32)\n"
+        f"Overall Accuracy (100 - avg MAPE): {100.0 - float(np.mean(mapes)):.2f}% | "
         f"Avg MAE reduction: {metrics_out['summary']['avg_mae_reduction_pct']:+.2f}%, "
         f"Median: {metrics_out['summary']['median_mae_reduction_pct']:+.2f}%"
     )

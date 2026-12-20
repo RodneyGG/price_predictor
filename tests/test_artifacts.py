@@ -36,7 +36,8 @@ def test_all_artifacts_exist_and_respect_contract() -> None:
     bulacan = next(m for m in markets if m["name"] == "Bulacan")
     assert bulacan["geo_id"] == manifest["default_market_id"]
 
-    # Forecasts: 109 x 32 entries with sane interval ordering
+    # Forecasts: 109 x 32 entries with sane interval ordering and strictly LR/DT methods
+    allowed_methods = {"Linear Regression", "Decision Tree"}
     total_entries = 0
     for gid, items in forecasts.items():
         assert gid in market_ids
@@ -46,7 +47,7 @@ def test_all_artifacts_exist_and_respect_contract() -> None:
                 f"Invalid interval for {gid}/{ticker}: {entry}"
             )
             assert entry["latest"] >= 0
-            assert isinstance(entry["method"], str) and entry["method"]
+            assert entry["method"] in allowed_methods, f"Unexpected method: {entry['method']}"
     assert total_entries == 109 * 32
 
     # History: 24 months window
@@ -54,12 +55,13 @@ def test_all_artifacts_exist_and_respect_contract() -> None:
     assert manifest["default_market_id"] in history["series"]
     assert len(history["series"][manifest["default_market_id"]]["rice"]) == 24
 
-    # Metrics: upgraded pipeline improves on original Colab val-selected baseline
+    # Metrics: strictly Linear Regression or Decision Tree and improves on raw baseline
     summary = metrics["summary"]
     assert summary["total_commodities"] == 32
     assert summary["held_out_rows"] > 100_000
     assert summary["upgraded_wins"]["selected_model"] >= summary["colab_baseline_wins"]["selected_on_val"]
     assert len(metrics["commodities"]) == 32
+    assert all(c["upgraded_method"] in allowed_methods for c in metrics["commodities"])
     assert len(metrics["bulacan_rice_trace"]) > 10
 
 
@@ -76,8 +78,12 @@ def test_colab_notebook_is_valid_nbformat4_and_python_parses() -> None:
     assert len(code_cells) >= 5
 
     full_src = "\n".join("".join(c["source"]) for c in code_cells)
+    assert "LinearRegression" in full_src
+    assert "DecisionTreeRegressor" in full_src
     assert "score_predictions" in full_src
     assert "r2_score" in full_src
+    for forbidden in ("lightgbm", "xgboost", "catboost"):
+        assert forbidden not in full_src.lower(), f"Forbidden model library in notebook: {forbidden}"
 
     for idx, cell in enumerate(code_cells):
         src = "".join(cell["source"])
