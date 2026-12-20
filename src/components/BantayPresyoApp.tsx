@@ -283,8 +283,16 @@ export function BantayPresyoApp() {
   };
 
   const handleResetSample = () => {
+    const snapshot = { ...basket };
     setBasket(DEFAULT_BASKET);
-    showToast("Reset to Bulacan sample basket");
+    const marketName = prices?.market.name;
+    showToast(
+      marketName ? `Loaded ${marketName} sample basket` : "Loaded sample basket",
+      () => {
+        setBasket(snapshot);
+        showToast("Restored previous basket");
+      },
+    );
   };
 
   const navItems: { id: AppTab; label: string; mobileLabel: string; icon: typeof Tag }[] = [
