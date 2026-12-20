@@ -192,7 +192,7 @@ export function BasketBudget({
                   key={preset}
                   type="button"
                   onClick={() => setBudgetInput(String(preset))}
-                  className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold tabular-nums transition-colors cursor-pointer ${
+                  className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold tabular-nums transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                     active
                       ? "bg-[var(--brand)] text-white"
                       : "bg-[var(--bg-surface)] border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
@@ -209,15 +209,19 @@ export function BasketBudget({
         )}
       </section>
 
-      {budgetLoading && (
+      {budgetLoading && !budgetResult && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5" aria-hidden="true">
           <div className="h-80 rounded-2xl skeleton-shimmer" />
           <div className="h-80 rounded-2xl skeleton-shimmer" />
         </div>
       )}
 
-      {!budgetLoading && budgetResult && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {budgetResult && (
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-2 gap-5 transition-opacity duration-200 ease-fluid ${
+            budgetLoading ? "opacity-60" : "opacity-100"
+          }`}
+        >
           {/* Suggested Palengke Basket */}
           <section className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 sm:p-5 space-y-4 flex flex-col">
             <div className="flex items-start justify-between gap-2">
@@ -247,6 +251,7 @@ export function BasketBudget({
                   {allocationSegments.map((seg) => (
                     <div
                       key={seg.label}
+                      className="transition-all duration-500 ease-fluid"
                       style={{ width: `${Math.max(seg.pct, 0)}%`, backgroundColor: seg.color }}
                       title={`${seg.label}: ${formatPhp(seg.amount)}`}
                     />
@@ -289,7 +294,7 @@ export function BasketBudget({
                     </thead>
                     <tbody className="divide-y divide-[var(--border)]">
                       {budgetResult.suggested_basket.map((row) => (
-                        <tr key={row.ticker}>
+                        <tr key={row.ticker} className="transition-colors duration-150 hover:bg-[var(--bg-surface)]/70">
                           <td className="py-2.5 pr-2">
                             <div className="flex items-center gap-2.5">
                               <CommodityIcon
@@ -351,7 +356,7 @@ export function BasketBudget({
                   <button
                     type="button"
                     onClick={handleLoadIntoBasket}
-                    className="flex-1 min-h-[44px] rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] active:opacity-90 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="flex-1 min-h-[44px] rounded-xl bg-[var(--brand)] text-white text-sm font-semibold hover:bg-[var(--brand-hover)] inline-flex items-center justify-center gap-2 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer"
                   >
                     <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
                     Load into Basket
@@ -360,7 +365,7 @@ export function BasketBudget({
                   <button
                     type="button"
                     onClick={handleCopySuggested}
-                    className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-sm font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center gap-1.5 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer"
                   >
                     {copied ? (
                       <>
@@ -392,7 +397,7 @@ export function BasketBudget({
                 <button
                   type="button"
                   onClick={() => setPpFilter("staples")}
-                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold cursor-pointer ${
+                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                     ppFilter === "staples"
                       ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
                       : "text-[var(--muted)]"
@@ -403,7 +408,7 @@ export function BasketBudget({
                 <button
                   type="button"
                   onClick={() => setPpFilter("all")}
-                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold cursor-pointer ${
+                  className={`min-h-[32px] px-2.5 rounded-md text-xs font-semibold transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
                     ppFilter === "all"
                       ? "bg-[var(--bg-card)] text-[var(--brand)] shadow-xs"
                       : "text-[var(--muted)]"
@@ -441,7 +446,7 @@ export function BasketBudget({
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
                   {filteredPurchasingPower.map((row) => (
-                    <tr key={row.ticker}>
+                    <tr key={row.ticker} className="transition-colors duration-150 hover:bg-[var(--bg-surface)]/70">
                       <td className="py-2 pr-2">
                         <div className="flex items-center gap-2.5">
                           <CommodityIcon

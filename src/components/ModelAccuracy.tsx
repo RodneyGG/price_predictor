@@ -132,7 +132,7 @@ export function ModelAccuracy() {
 
     return (
       <div className="space-y-2.5">
-        <div className="min-h-[42px] rounded-xl bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+        <div className="min-h-[42px] rounded-xl bg-[var(--bg-card)] border border-[var(--border)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm transition-colors duration-150">
           {active ? (
             <>
               <span className="font-bold text-[var(--ink)]">{formatMonthYear(active.month)}</span>
@@ -232,7 +232,7 @@ export function ModelAccuracy() {
     <div className="space-y-5">
       {/* KPI Summary Cards — plain everyday language, equal height */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-[var(--brand-soft)] border border-[var(--brand)]/25 shadow-xs p-4 flex flex-col justify-between gap-1">
+        <div className="rounded-2xl bg-[var(--brand-soft)] border border-[var(--brand)]/25 shadow-xs p-4 flex flex-col justify-between gap-1 transition-all duration-200 ease-fluid hover:-translate-y-0.5 hover:shadow-sm">
           <p className="text-xs font-semibold text-[var(--brand)] inline-flex items-center gap-1">
             <Target className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Overall Accuracy
           </p>
@@ -244,7 +244,7 @@ export function ModelAccuracy() {
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] shadow-xs p-4 flex flex-col justify-between gap-1">
+        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] shadow-xs p-4 flex flex-col justify-between gap-1 transition-all duration-200 ease-fluid hover:-translate-y-0.5 hover:shadow-sm">
           <p className="text-xs font-semibold text-[#1D4ED8] inline-flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-[#1D4ED8] shrink-0" aria-hidden="true" /> Beats Last-Mo Guess
           </p>
@@ -256,7 +256,7 @@ export function ModelAccuracy() {
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[var(--down-soft)] border border-[var(--down)]/20 shadow-xs p-4 flex flex-col justify-between gap-1">
+        <div className="rounded-2xl bg-[var(--down-soft)] border border-[var(--down)]/20 shadow-xs p-4 flex flex-col justify-between gap-1 transition-all duration-200 ease-fluid hover:-translate-y-0.5 hover:shadow-sm">
           <p className="text-xs font-semibold text-[var(--down)] inline-flex items-center gap-1">
             <TrendingDown className="w-3.5 h-3.5 text-[var(--down)] shrink-0" aria-hidden="true" /> Average Error Cut
           </p>
@@ -268,7 +268,7 @@ export function ModelAccuracy() {
           </p>
         </div>
 
-        <div className="rounded-2xl bg-[#FAF5EB] border border-[#E9D8B4] shadow-xs p-4 flex flex-col justify-between gap-1">
+        <div className="rounded-2xl bg-[#FAF5EB] border border-[#E9D8B4] shadow-xs p-4 flex flex-col justify-between gap-1 transition-all duration-200 ease-fluid hover:-translate-y-0.5 hover:shadow-sm">
           <p className="text-xs font-semibold text-[#92400E]">Prices Tested</p>
           <p className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[#78350F]">
             {s.held_out_rows.toLocaleString()}
@@ -313,7 +313,7 @@ export function ModelAccuracy() {
             href={COLAB_NOTEBOOK_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-full border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--brand)] hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 rounded-full border border-[var(--brand)]/25 bg-[var(--brand-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)] hover:bg-[var(--brand)] hover:text-white transition-all duration-200 ease-fluid active:scale-[0.98]"
           >
             <span>Open Colab Notebook</span>
             <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -365,7 +365,7 @@ export function ModelAccuracy() {
                 const accuracy = Math.max(0, 100 - r.upgraded_mape);
                 const isTree = r.upgraded_method === "Decision Tree";
                 return (
-                  <tr key={r.ticker} className="hover:bg-[var(--bg-surface)]/70">
+                  <tr key={r.ticker} className="transition-colors duration-150 hover:bg-[var(--bg-surface)]/70">
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-2.5">
                         <CommodityIcon
