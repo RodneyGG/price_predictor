@@ -1,0 +1,23 @@
+# Python / ML
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+ml/cache/
+*.zip
+*.part
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Vercel / Env / IDE
+.vercel/
+.env
+.env*.local
+.DS_Store
+
+# Note: api/data/*.json are intentionally TRACKED so Vercel deploys them.
