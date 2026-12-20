@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, TrendingDown, TrendingUp, Minus, X } from "lucide-react";
 import { fetchHistory, formatPhp, formatSignedPct } from "@/lib/api";
 import type { HistoryResponse } from "@/lib/types";
+import { CommodityIcon } from "./Icons";
 
 interface HistoryModalProps {
   marketId: string;
@@ -159,7 +160,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Price trend details"
@@ -167,20 +168,29 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto">
+      <div className="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto pb-safe">
         <div className="flex items-start justify-between gap-4 mb-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">
-              24-Month Trend & Forecast
-            </p>
-            <h2 className="text-lg sm:text-xl font-bold text-[var(--ink)]">
-              {data ? `${data.commodity.name} (${data.commodity.unit})` : "Loading price history..."}
-            </h2>
+          <div className="flex items-start gap-3">
             {data && (
-              <p className="text-sm text-[var(--muted)]">
-                {data.market.name}, {data.market.region}
-              </p>
+              <CommodityIcon
+                ticker={data.commodity.ticker}
+                category={data.commodity.category}
+                size="lg"
+              />
             )}
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--brand)]">
+                24-Month Trend & Forecast
+              </p>
+              <h2 className="text-lg sm:text-xl font-bold text-[var(--ink)]">
+                {data ? `${data.commodity.name} (${data.commodity.unit})` : "Loading price history..."}
+              </h2>
+              {data && (
+                <p className="text-sm text-[var(--muted)]">
+                  {data.market.name}, {data.market.region}
+                </p>
+              )}
+            </div>
           </div>
           <button
             type="button"
