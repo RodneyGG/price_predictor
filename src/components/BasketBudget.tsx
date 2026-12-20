@@ -152,7 +152,7 @@ export function BasketBudget({
   return (
     <div className="space-y-5">
       {/* Focused Budget Input Hero */}
-      <section className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xs p-4 sm:p-6">
+      <section className="rounded-2xl bg-gradient-to-br from-[#FDF9EE] via-[#FFFFFF] to-[#F1F9F6] border border-[#E8D9B5]/60 shadow-xs p-4 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--ink)]">
