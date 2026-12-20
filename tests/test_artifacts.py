@@ -1,0 +1,87 @@
+"""Artifact contract and Colab Pro notebook syntax tests."""
+
+from __future__ import annotations
+
+import ast
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "api" / "data"
+NB_PATH = ROOT / "notebooks" / "bantay_presyo_colab_pro.ipynb"
+
+
+def _load(name: str):
+    path = DATA_DIR / name
+    assert path.exists(), f"Missing artifact: {path}"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_all_artifacts_exist_and_respect_contract() -> None:
+    manifest = _load("manifest.json")
+    markets = _load("markets.json")
+    commodities = _load("commodities.json")
+    forecasts = _load("forecasts.json")
+    history = _load("history.json")
+    metrics = _load("metrics.json")
+
+    assert manifest["currency"] == "PHP"
+    assert manifest["market_count"] == 109
+    assert manifest["commodity_count"] == 32
+    assert len(markets) == 109
+    assert len(commodities) == 32
+
+    market_ids = {m["geo_id"] for m in markets}
+    assert manifest["default_market_id"] in market_ids
+    bulacan = next(m for m in markets if m["name"] == "Bulacan")
+    assert bulacan["geo_id"] == manifest["default_market_id"]
+
+    # Forecasts: 109 x 32 entries with sane interval ordering
+    total_entries = 0
+    for gid, items in forecasts.items():
+        assert gid in market_ids
+        for ticker, entry in items.items():
+            total_entries += 1
+            assert 0 <= entry["low"] <= entry["forecast"] <= entry["high"], (
+                f"Invalid interval for {gid}/{ticker}: {entry}"
+            )
+            assert entry["latest"] >= 0
+            assert isinstance(entry["method"], str) and entry["method"]
+    assert total_entries == 109 * 32
+
+    # History: 24 months window
+    assert len(history["months"]) == 24
+    assert manifest["default_market_id"] in history["series"]
+    assert len(history["series"][manifest["default_market_id"]]["rice"]) == 24
+
+    # Metrics: upgraded pipeline improves on original Colab val-selected baseline
+    summary = metrics["summary"]
+    assert summary["total_commodities"] == 32
+    assert summary["held_out_rows"] > 100_000
+    assert summary["upgraded_wins"]["selected_model"] >= summary["colab_baseline_wins"]["selected_on_val"]
+    assert len(metrics["commodities"]) == 32
+    assert len(metrics["bulacan_rice_trace"]) > 10
+
+
+def test_total_artifact_bundle_size_under_vercel_budget() -> None:
+    total_bytes = sum(p.stat().st_size for p in DATA_DIR.glob("*.json"))
+    assert total_bytes < 15 * 1024 * 1024, f"Artifacts too large: {total_bytes} bytes"
+
+
+def test_colab_notebook_is_valid_nbformat4_and_python_parses() -> None:
+    assert NB_PATH.exists(), f"Missing notebook: {NB_PATH}"
+    nb = json.loads(NB_PATH.read_text(encoding="utf-8"))
+    assert nb["nbformat"] == 4
+    code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert len(code_cells) >= 5
+
+    for idx, cell in enumerate(code_cells):
+        src = "".join(cell["source"])
+        cleaned_lines = [
+            line for line in src.splitlines() if not line.lstrip().startswith(("!", "%"))
+        ]
+        cleaned = "\n".join(cleaned_lines)
+        try:
+            ast.parse(cleaned)
+        except SyntaxError as exc:
+            raise AssertionError(f"SyntaxError in notebook code cell {idx}: {exc}") from exc
