@@ -9,6 +9,7 @@ import {
   formatSignedPct,
   formatSignedPhp,
 } from "@/lib/api";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { HistoryResponse } from "@/lib/types";
 import { CommodityIcon } from "./Icons";
 
@@ -32,6 +33,8 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  useBodyScrollLock(Boolean(ticker));
 
   useEffect(() => {
     if (!ticker) return;
@@ -360,7 +363,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
   return (
     <div
       aria-hidden={!open}
-      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
+      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs overscroll-none p-0 sm:p-4 transition-[opacity,visibility] duration-300 ease-fluid ${
         open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
       }`}
       role="dialog"
@@ -371,7 +374,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       }}
     >
       <div
-        className={`w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto pb-safe transition-all duration-300 ease-fluid will-change-transform ${
+        className={`w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto overscroll-contain touch-pan-y pb-safe transition-all duration-300 ease-fluid will-change-transform ${
           open ? "translate-y-0 sm:scale-100 opacity-100" : "translate-y-8 sm:translate-y-3 sm:scale-[0.96] opacity-0"
         }`}
       >

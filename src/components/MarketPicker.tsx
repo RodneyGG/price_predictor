@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
+import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import type { Market } from "@/lib/types";
 
 const POPULAR_NAMES = [
@@ -27,6 +28,7 @@ export function MarketPicker({
 }: MarketPickerProps) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
   const mobileSheetRef = useRef<HTMLDivElement>(null);
@@ -34,7 +36,13 @@ export function MarketPicker({
 
   useEffect(() => {
     setMounted(true);
+    const update = () => setIsMobile(window.innerWidth < 640);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
   }, []);
+
+  useBodyScrollLock(open && isMobile);
 
   const selected = useMemo(
     () => markets.find((m) => m.geo_id === selectedMarketId) ?? markets[0],
@@ -62,12 +70,6 @@ export function MarketPicker({
   useEffect(() => {
     if (!open) return;
 
-    const isMobile = window.innerWidth < 640;
-    const prevOverflow = document.body.style.overflow;
-    if (isMobile) {
-      document.body.style.overflow = "hidden";
-    }
-
     // Auto-focus search only on desktop so mobile keyboard doesn't shrink the province list
     const t = !isMobile
       ? setTimeout(() => searchRef.current?.focus(), 40)
@@ -87,11 +89,10 @@ export function MarketPicker({
     document.addEventListener("mousedown", onClickOutside);
     return () => {
       if (t) clearTimeout(t);
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onClickOutside);
     };
-  }, [open]);
+  }, [open, isMobile]);
 
   const handleChoose = (marketId: string) => {
     onSelect(marketId);
@@ -229,7 +230,7 @@ export function MarketPicker({
         createPortal(
           <div
             aria-hidden={!open}
-            className={`fixed inset-0 z-[70] bg-black/45 backdrop-blur-[1px] sm:hidden flex items-end transition-[opacity,visibility] duration-300 ease-fluid ${
+            className={`fixed inset-0 z-[70] bg-black/45 backdrop-blur-[1px] overscroll-none sm:hidden flex items-end transition-[opacity,visibility] duration-300 ease-fluid ${
               open ? "opacity-100 visible pointer-events-auto" : "opacity-0 invisible pointer-events-none"
             }`}
             onClick={(e) => {
