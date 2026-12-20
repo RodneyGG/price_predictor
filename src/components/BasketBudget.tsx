@@ -28,6 +28,9 @@ interface BasketBudgetProps {
   marketId: string;
   itemsCatalog: PriceItem[];
   initialBudget?: number;
+  budgetSyncKey?: number;
+  basketTotal?: number;
+  basketCount?: number;
   onLoadSuggested: (items: Record<string, number>) => void;
   onNotify: (msg: string) => void;
 }
@@ -36,6 +39,9 @@ export function BasketBudget({
   marketId,
   itemsCatalog,
   initialBudget = 1000,
+  budgetSyncKey = 0,
+  basketTotal,
+  basketCount = 0,
   onLoadSuggested,
   onNotify,
 }: BasketBudgetProps) {
@@ -49,7 +55,7 @@ export function BasketBudget({
 
   useEffect(() => {
     setBudgetInput(String(initialBudget));
-  }, [initialBudget]);
+  }, [initialBudget, budgetSyncKey]);
 
   useEffect(() => {
     const amount = Number(budgetInput);
@@ -183,7 +189,7 @@ export function BasketBudget({
               type="number"
               min="1"
               max="1000000"
-              step="50"
+              step="any"
               aria-label="Enter wet-market budget in Philippine pesos"
               value={budgetInput}
               onChange={(e) => setBudgetInput(e.target.value)}
@@ -208,6 +214,25 @@ export function BasketBudget({
                 </button>
               );
             })}
+            {basketTotal !== undefined && basketTotal > 0 && (
+              <button
+                type="button"
+                onClick={() => setBudgetInput(String(basketTotal))}
+                title={
+                  basketCount > 0
+                    ? `Match your current basket total (${basketCount} items)`
+                    : "Match your current basket total"
+                }
+                className={`min-h-[44px] px-3.5 rounded-xl text-sm font-semibold tabular-nums inline-flex items-center gap-1.5 transition-all duration-200 ease-fluid active:scale-[0.97] cursor-pointer ${
+                  Math.abs(Number(budgetInput) - basketTotal) < 0.01
+                    ? "bg-[var(--ink)] text-white shadow-xs"
+                    : "bg-[var(--brand-soft)] border border-[var(--brand)]/25 text-[var(--brand)] hover:bg-[var(--brand)]/15"
+                }`}
+              >
+                <ShoppingBasket className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>My Basket ({formatPhp(basketTotal)})</span>
+              </button>
+            )}
           </div>
         </div>
         {budgetError && (
