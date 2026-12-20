@@ -51,6 +51,7 @@ function PriceBoardSkeleton() {
 export function BantayPresyoApp() {
   const [tab, setTab] = useState<AppTab>("board");
   const [quickBudget, setQuickBudget] = useState<number>(1000);
+  const [budgetSyncKey, setBudgetSyncKey] = useState<number>(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [markets, setMarkets] = useState<Market[]>([]);
   const [selectedMarketId, setSelectedMarketId] = useState<string>("");
@@ -273,6 +274,15 @@ export function BantayPresyoApp() {
 
   const handleQuickBudget = (amount: number) => {
     setQuickBudget(amount);
+    setBudgetSyncKey((k) => k + 1);
+    setTab("basket");
+  };
+
+  const handleOpenBudgetFromBasket = (amountPhp?: number) => {
+    if (amountPhp && amountPhp > 0) {
+      setQuickBudget(amountPhp);
+      setBudgetSyncKey((k) => k + 1);
+    }
     setTab("basket");
   };
 
@@ -421,6 +431,13 @@ export function BantayPresyoApp() {
                 marketId={selectedMarketId}
                 itemsCatalog={prices.items}
                 initialBudget={quickBudget}
+                budgetSyncKey={budgetSyncKey}
+                basketTotal={
+                  basketSummary.count > 0
+                    ? Number(basketSummary.forecastTotal.toFixed(2))
+                    : undefined
+                }
+                basketCount={basketSummary.count}
                 onLoadSuggested={handleLoadSuggested}
                 onNotify={showToast}
               />
@@ -514,7 +531,7 @@ export function BantayPresyoApp() {
           onRemoveItem={handleRemoveItem}
           onClearBasket={handleClearBasket}
           onResetSample={handleResetSample}
-          onOpenBudget={() => setTab("basket")}
+          onOpenBudget={handleOpenBudgetFromBasket}
           onNotify={showToast}
         />
       )}
