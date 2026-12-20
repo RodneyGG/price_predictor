@@ -71,6 +71,11 @@ export function BantayPresyoApp() {
     setToastVisible(true);
   };
 
+  // BP-07: Always reset scroll position to top when switching tabs
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [tab]);
+
   useEffect(() => {
     if (!toastVisible) return;
     const ms = toastUndo ? 4500 : 2200;
@@ -374,7 +379,7 @@ export function BantayPresyoApp() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 lg:pb-12">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-36 lg:pb-12">
         {error && (
           <div className="rounded-2xl bg-[var(--up-soft)] border border-[var(--up)]/20 text-[var(--up)] p-4 mb-5 text-sm font-medium">
             {error}
@@ -451,6 +456,40 @@ export function BantayPresyoApp() {
         </button>
       )}
 
+      {/* Mobile & Tablet Floating Sticky Basket Pill (BP-09) */}
+      {prices && (
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-hidden={drawerOpen || Boolean(trendTicker)}
+          tabIndex={drawerOpen || Boolean(trendTicker) ? -1 : 0}
+          aria-label={`Open basket (${basketSummary.count} items, ${formatPhp(basketSummary.forecastTotal)})`}
+          className={`lg:hidden fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 min-h-[46px] pl-3.5 pr-4 rounded-full bg-[var(--ink)] text-white shadow-xl border border-white/15 inline-flex items-center gap-2.5 active:scale-95 transition-all duration-300 ease-fluid cursor-pointer ${
+            drawerOpen || Boolean(trendTicker)
+              ? "translate-y-4 opacity-0 pointer-events-none"
+              : "translate-y-0 opacity-100"
+          }`}
+        >
+          <span className="relative inline-flex">
+            <ShoppingBasket className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
+            {basketSummary.count > 0 && (
+              <span
+                key={basketSummary.count}
+                className="absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[var(--accent)] text-[var(--ink)] text-[10px] font-extrabold tabular-nums inline-flex items-center justify-center animate-badge-pop"
+              >
+                {basketSummary.count}
+              </span>
+            )}
+          </span>
+          <span className="text-xs font-bold uppercase tracking-wide">Basket</span>
+          {basketSummary.count > 0 && (
+            <span className="pl-2 border-l border-white/20 text-xs font-extrabold tabular-nums text-[var(--accent)] whitespace-nowrap">
+              {formatPhp(basketSummary.forecastTotal)}
+            </span>
+          )}
+        </button>
+      )}
+
       {/* Right Slide-Over Basket Drawer */}
       {prices && (
         <BasketDrawer
@@ -503,7 +542,7 @@ export function BantayPresyoApp() {
 
       {/* Grounded 3-Column Footer */}
       <footer className="border-t border-[var(--border)] bg-[var(--bg-card)] mt-auto">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24 lg:pb-8 space-y-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-36 lg:pb-8 space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-sm">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
