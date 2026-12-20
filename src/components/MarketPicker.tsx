@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, ChevronDown, MapPin, Search, X } from "lucide-react";
 import type { Market } from "@/lib/types";
 
@@ -25,9 +26,15 @@ export function MarketPicker({
   onSelect,
 }: MarketPickerProps) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [query, setQuery] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const mobileSheetRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const selected = useMemo(
     () => markets.find((m) => m.geo_id === selectedMarketId) ?? markets[0],
@@ -54,22 +61,33 @@ export function MarketPicker({
 
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => searchRef.current?.focus(), 40);
+
+    const isMobile = window.innerWidth < 640;
+    const prevOverflow = document.body.style.overflow;
+    if (isMobile) {
+      document.body.style.overflow = "hidden";
+    }
+
+    // Auto-focus search only on desktop so mobile keyboard doesn't shrink the province list
+    const t = !isMobile
+      ? setTimeout(() => searchRef.current?.focus(), 40)
+      : undefined;
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     const onClickOutside = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
-        setOpen(false);
-      }
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target)) return;
+      if (mobileSheetRef.current?.contains(target)) return;
+      setOpen(false);
     };
+
     window.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onClickOutside);
     return () => {
-      clearTimeout(t);
+      if (t) clearTimeout(t);
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onClickOutside);
     };
@@ -83,6 +101,42 @@ export function MarketPicker({
 
   if (!selected) return null;
 
+  const renderMarketItems = () =>
+    filtered.length === 0 ? (
+      <li className="py-10 text-center text-sm text-[var(--muted)]">
+        No markets match &ldquo;{query}&rdquo;
+      </li>
+    ) : (
+      filtered.map((m) => {
+        const active = m.geo_id === selectedMarketId;
+        return (
+          <li key={m.geo_id} role="option" aria-selected={active}>
+            <button
+              type="button"
+              onClick={() => handleChoose(m.geo_id)}
+              className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                active
+                  ? "bg-[var(--brand-soft)] text-[var(--brand)]"
+                  : "hover:bg-[var(--bg-surface)] active:bg-[var(--bg-subtle)] text-[var(--ink)]"
+              }`}
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold truncate">
+                  {m.name}
+                </span>
+                <span className="block text-[11px] text-[var(--muted)] truncate">
+                  {m.region}
+                </span>
+              </span>
+              {active && (
+                <Check className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
+              )}
+            </button>
+          </li>
+        );
+      })
+    );
+
   return (
     <div ref={containerRef} className="relative flex-1 sm:flex-initial">
       <button
@@ -91,7 +145,7 @@ export function MarketPicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Select wet market. Current: ${selected.name}, ${selected.region}`}
-        className="w-full sm:w-64 min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:border-[var(--brand)]/50 active:opacity-90 transition-colors cursor-pointer"
+        className="w-full sm:w-60 min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 flex items-center justify-between gap-2 text-left hover:border-[var(--brand)]/50 active:opacity-90 transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-2 min-w-0">
           <MapPin className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
@@ -110,117 +164,154 @@ export function MarketPicker({
         />
       </button>
 
+      {/* Desktop Dropdown Popover */}
       {open && (
-        <>
-          {/* Mobile backdrop */}
-          <div
-            className="fixed inset-0 z-40 bg-black/35 sm:hidden"
-            onClick={() => setOpen(false)}
-            aria-hidden="true"
-          />
-
-          <div
-            className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl sm:rounded-2xl sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-[var(--bg-card)] border border-[var(--border)] shadow-xl flex flex-col max-h-[75vh] sm:max-h-[430px] overflow-hidden"
-            role="dialog"
-            aria-label="Choose a Philippine wet market"
-          >
-            <div className="p-3 border-b border-[var(--border)] space-y-2.5">
-              <div className="flex items-center justify-between sm:hidden">
-                <span className="text-sm font-bold text-[var(--ink)]">
-                  Choose Market ({markets.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  aria-label="Close market picker"
-                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl hover:bg-[var(--bg-subtle)] cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="relative">
-                <Search
-                  className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  ref={searchRef}
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search city, province, or region..."
-                  aria-label="Search wet markets"
-                  className="w-full min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] pl-9 pr-3 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
-                />
-              </div>
-
-              {!query.trim() && popularMarkets.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {popularMarkets.map((pm) => {
-                    const active = pm.geo_id === selectedMarketId;
-                    return (
-                      <button
-                        key={pm.geo_id}
-                        type="button"
-                        onClick={() => handleChoose(pm.geo_id)}
-                        className={`min-h-[32px] px-2.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                          active
-                            ? "bg-[var(--brand)] text-white"
-                            : "bg-[var(--bg-subtle)] text-[var(--ink)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"
-                        }`}
-                      >
-                        {pm.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+        <div
+          className="hidden sm:flex flex-col absolute right-0 top-full mt-2 w-80 max-h-[420px] z-50 rounded-2xl bg-[var(--bg-card)] border border-[var(--border)] shadow-xl overflow-hidden"
+          role="dialog"
+          aria-label="Choose a Philippine wet market"
+        >
+          <div className="p-3 border-b border-[var(--border)] space-y-2.5 shrink-0">
+            <div className="relative">
+              <Search
+                className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                ref={searchRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search city, province, or region..."
+                aria-label="Search wet markets"
+                className="w-full min-h-[42px] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] pl-9 pr-3 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
+              />
             </div>
 
-            <ul
-              role="listbox"
-              aria-label="Wet markets"
-              className="overflow-y-auto flex-1 p-1.5 divide-y divide-[var(--border)]/50 pb-safe"
-            >
-              {filtered.length === 0 ? (
-                <li className="py-8 text-center text-sm text-[var(--muted)]">
-                  No markets match &ldquo;{query}&rdquo;
-                </li>
-              ) : (
-                filtered.map((m) => {
-                  const active = m.geo_id === selectedMarketId;
+            {!query.trim() && popularMarkets.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {popularMarkets.map((pm) => {
+                  const active = pm.geo_id === selectedMarketId;
                   return (
-                    <li key={m.geo_id} role="option" aria-selected={active}>
-                      <button
-                        type="button"
-                        onClick={() => handleChoose(m.geo_id)}
-                        className={`w-full min-h-[46px] px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
-                          active
-                            ? "bg-[var(--brand-soft)] text-[var(--brand)]"
-                            : "hover:bg-[var(--bg-surface)] text-[var(--ink)]"
-                        }`}
-                      >
-                        <span className="min-w-0">
-                          <span className="block text-sm font-semibold truncate">
-                            {m.name}
-                          </span>
-                          <span className="block text-[11px] text-[var(--muted)] truncate">
-                            {m.region}
-                          </span>
-                        </span>
-                        {active && (
-                          <Check className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
-                        )}
-                      </button>
-                    </li>
+                    <button
+                      key={pm.geo_id}
+                      type="button"
+                      onClick={() => handleChoose(pm.geo_id)}
+                      className={`min-h-[30px] px-2.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[var(--brand)] text-white"
+                          : "bg-[var(--bg-subtle)] text-[var(--ink)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"
+                      }`}
+                    >
+                      {pm.name}
+                    </button>
                   );
-                })
-              )}
-            </ul>
+                })}
+              </div>
+            )}
           </div>
-        </>
+
+          <ul
+            role="listbox"
+            aria-label="Wet markets"
+            className="overflow-y-auto overscroll-contain flex-1 min-h-0 p-1.5 divide-y divide-[var(--border)]/50"
+          >
+            {renderMarketItems()}
+          </ul>
+        </div>
       )}
+
+      {/* Mobile Full-Height Bottom Sheet (portaled to document.body to escape header backdrop-blur) */}
+      {open &&
+        mounted &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[70] bg-black/45 backdrop-blur-[1px] sm:hidden flex items-end"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOpen(false);
+            }}
+          >
+            <div
+              ref={mobileSheetRef}
+              className="w-full h-[82dvh] max-h-[85dvh] rounded-t-2xl bg-[var(--bg-card)] border-t border-[var(--border)] shadow-2xl flex flex-col overflow-hidden"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose a Philippine wet market"
+            >
+              {/* Drag indicator & Header */}
+              <div className="pt-2 px-4 pb-3 border-b border-[var(--border)] space-y-2.5 shrink-0">
+                <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto" aria-hidden="true" />
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[var(--ink)] leading-tight">
+                      Choose Market
+                    </h2>
+                    <p className="text-xs text-[var(--muted)]">
+                      {filtered.length} of {markets.length} provinces &amp; cities
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    aria-label="Close market picker"
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Search Input */}
+                <div className="relative">
+                  <Search
+                    className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search city, province, or region..."
+                    aria-label="Search wet markets"
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] pl-9 pr-3 text-sm text-[var(--ink)] placeholder:text-[var(--muted)]"
+                  />
+                </div>
+
+                {/* Horizontally Scrollable Popular Chips */}
+                {!query.trim() && popularMarkets.length > 0 && (
+                  <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-4 px-4">
+                    {popularMarkets.map((pm) => {
+                      const active = pm.geo_id === selectedMarketId;
+                      return (
+                        <button
+                          key={pm.geo_id}
+                          type="button"
+                          onClick={() => handleChoose(pm.geo_id)}
+                          className={`min-h-[34px] px-3 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                            active
+                              ? "bg-[var(--brand)] text-white"
+                              : "bg-[var(--bg-subtle)] text-[var(--ink)] active:bg-[var(--brand-soft)]"
+                          }`}
+                        >
+                          {pm.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Scrollable List of All 109 Markets */}
+              <ul
+                role="listbox"
+                aria-label="Wet markets"
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 divide-y divide-[var(--border)]/50 pb-safe"
+              >
+                {renderMarketItems()}
+              </ul>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
