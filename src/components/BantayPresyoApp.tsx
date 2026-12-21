@@ -428,6 +428,7 @@ export function BantayPresyoApp() {
                 onRemoveItem={handleRemoveItem}
                 onQuickBudget={handleQuickBudget}
                 onOpenTrend={(t) => setTrendTicker(t)}
+                onOpenSimulator={() => setTrendTicker("rice")}
               />
             </div>
           ) : (
@@ -692,6 +693,8 @@ export function BantayPresyoApp() {
         <HistoryModal
           marketId={selectedMarketId}
           ticker={trendTicker}
+          itemsCatalog={prices?.items}
+          onChangeTicker={(t) => setTrendTicker(t)}
           onClose={() => setTrendTicker(null)}
         />
       )}

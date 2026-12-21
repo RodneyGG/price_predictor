@@ -4,11 +4,39 @@ from __future__ import annotations
 
 import json
 import math
+import statistics
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
+
+_MONTH_NAMES = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+
+def _next_month_info(ym: str) -> tuple[str, int, str]:
+    year, month = (int(p) for p in ym.split("-"))
+    if month == 12:
+        year += 1
+        month = 1
+    else:
+        month += 1
+    return f"{year:04d}-{month:02d}", month, f"{_MONTH_NAMES[month - 1]} {year}"
+
+
+def _safe_log_ratio(num: float | None, den: float | None) -> float | None:
+    if num is None or den is None or num <= 0 or den <= 0:
+        return None
+    return math.log(num / den)
+
+
+def _median_or_none(values: list[float]) -> float | None:
+    if not values:
+        return None
+    return float(statistics.median(values))
 
 
 class NotFoundError(KeyError):
@@ -24,9 +52,60 @@ class DataStore:
         self.forecasts: dict[str, dict[str, dict[str, Any]]] = self._load_json("forecasts.json")
         self.history: dict[str, Any] = self._load_json("history.json")
         self.metrics: dict[str, Any] = self._load_json("metrics.json")
+        self.models: dict[str, dict[str, Any]] = self._load_json("models.json")
 
         self.markets_by_id = {m["geo_id"]: m for m in self.markets}
         self.commodities_by_ticker = {c["ticker"]: c for c in self.commodities}
+        self._t1_context = self._build_t1_context()
+
+    def _build_t1_context(self) -> dict[str, Any]:
+        """Precompute cross-market t+1 medians used by What-If t+2 inference."""
+        nat_prices: dict[str, list[float]] = {}
+        nat_ret1: dict[str, list[float]] = {}
+        nat_ret3: dict[str, list[float]] = {}
+        reg_prices: dict[tuple[str, str], list[float]] = {}
+        reg_ret1: dict[tuple[str, str], list[float]] = {}
+        all_ret1: list[float] = []
+        mkt_ret1: dict[str, dict[str, float]] = {}
+
+        series = self.history.get("series", {})
+        for gid, market in self.markets_by_id.items():
+            region = market.get("region", "Philippines")
+            mfc = self.forecasts.get(gid, {})
+            m_hist = series.get(gid, {})
+            m_rets: dict[str, float] = {}
+            for ticker, fc in mfc.items():
+                p_t1 = fc.get("forecast")
+                if p_t1 is None or p_t1 <= 0:
+                    continue
+                nat_prices.setdefault(ticker, []).append(p_t1)
+                reg_prices.setdefault((region, ticker), []).append(p_t1)
+
+                hist_vals = m_hist.get(ticker, [])
+                p_t = hist_vals[-1] if len(hist_vals) >= 1 else None
+                p_tm2 = hist_vals[-3] if len(hist_vals) >= 3 else None
+
+                r1 = _safe_log_ratio(p_t1, p_t)
+                if r1 is not None:
+                    nat_ret1.setdefault(ticker, []).append(r1)
+                    reg_ret1.setdefault((region, ticker), []).append(r1)
+                    all_ret1.append(r1)
+                    m_rets[ticker] = r1
+
+                r3 = _safe_log_ratio(p_t1, p_tm2)
+                if r3 is not None:
+                    nat_ret3.setdefault(ticker, []).append(r3)
+            mkt_ret1[gid] = m_rets
+
+        return {
+            "nat_med_p": {k: float(statistics.median(v)) for k, v in nat_prices.items() if v},
+            "nat_ret_1": {k: float(statistics.median(v)) for k, v in nat_ret1.items() if v},
+            "nat_ret_3": {k: float(statistics.median(v)) for k, v in nat_ret3.items() if v},
+            "reg_med_p": {k: float(statistics.median(v)) for k, v in reg_prices.items() if v},
+            "reg_ret_1": {k: float(statistics.median(v)) for k, v in reg_ret1.items() if v},
+            "basket_nat_ret_1": _median_or_none(all_ret1),
+            "mkt_ret_1": mkt_ret1,
+        }
 
     def _load_json(self, filename: str) -> Any:
         path = self.data_dir / filename
@@ -353,6 +432,164 @@ class DataStore:
             "trace_market": market,
             "rice_trace": rice_trace,
             "bulacan_rice_trace": self.metrics["bulacan_rice_trace"],
+        }
+
+    def predict_t2(self, market_id: str, ticker: str, price_t1: float) -> dict[str, Any]:
+        market = self.get_market(market_id)
+        commodity = self.get_commodity(ticker)
+        fc = self.forecasts.get(market_id, {}).get(ticker)
+        model = self.models.get(ticker)
+        if not fc or not model:
+            raise NotFoundError(f"Model unavailable for {ticker} in {market_id}")
+
+        t1_month = self.manifest["forecast_month"]
+        t1_label = self.manifest["forecast_label"]
+        t2_month, t2_cal_month, t2_label = _next_month_info(t1_month)
+
+        hist_vals = list(self.history.get("series", {}).get(market_id, {}).get(ticker, []))
+        # Append user's hypothetical P(t+1) so index -1 = P(t+1), -2 = P(t), -3 = P(t-1), ...
+        prices: list[float | None] = hist_vals + [float(price_t1)]
+
+        def lag(k: int) -> float | None:
+            idx = -k
+            if abs(idx) > len(prices):
+                return None
+            return prices[idx]
+
+        p_1 = lag(1)  # P(t+1)
+        p_2 = lag(2)  # P(t)
+        p_3 = lag(3)  # P(t-1)
+        p_4 = lag(4)  # P(t-2)
+        p_7 = lag(7)  # P(t-5)
+        p_13 = lag(13)  # P(t-11)
+
+        ret_1 = _safe_log_ratio(p_1, p_2)
+        ret_2 = _safe_log_ratio(p_2, p_3)
+        ret_3 = _safe_log_ratio(p_1, p_4)
+        ret_6 = _safe_log_ratio(p_1, p_7)
+        ret_12 = _safe_log_ratio(p_1, p_13)
+        ret_accel = (ret_1 - ret_2) if (ret_1 is not None and ret_2 is not None) else None
+
+        def log_ratio_ma(win: int) -> float | None:
+            window = [v for v in prices[-win:] if v is not None and v > 0]
+            if len(window) < max(2, win // 2) or p_1 is None or p_1 <= 0:
+                return None
+            mean_v = sum(window) / len(window)
+            return _safe_log_ratio(p_1, mean_v)
+
+        rets_series: list[float | None] = [
+            _safe_log_ratio(prices[i], prices[i - 1]) for i in range(1, len(prices))
+        ]
+
+        def rolling_vol(win: int) -> float | None:
+            valid = [r for r in rets_series[-win:] if r is not None]
+            if len(valid) < max(2, win // 2):
+                return None
+            return float(statistics.stdev(valid))
+
+        ang = 2.0 * math.pi * t2_cal_month / 12.0
+        region = market.get("region", "Philippines")
+        ctx = self._t1_context
+
+        mkt_rets = dict(ctx["mkt_ret_1"].get(market_id, {}))
+        if ret_1 is not None:
+            mkt_rets[ticker] = ret_1
+
+        feat_map: dict[str, float | None] = {
+            "ret_1": ret_1,
+            "ret_2": ret_2,
+            "ret_3": ret_3,
+            "ret_6": ret_6,
+            "ret_12": ret_12,
+            "ret_accel": ret_accel,
+            "log_ratio_ma3": log_ratio_ma(3),
+            "log_ratio_ma6": log_ratio_ma(6),
+            "log_ratio_ma12": log_ratio_ma(12),
+            "vol_3": rolling_vol(3),
+            "vol_6": rolling_vol(6),
+            "sin_m1": math.sin(ang),
+            "cos_m1": math.cos(ang),
+            "sin_m2": math.sin(2.0 * ang),
+            "cos_m2": math.cos(2.0 * ang),
+            "nat_ret_1": ctx["nat_ret_1"].get(ticker),
+            "nat_ret_3": ctx["nat_ret_3"].get(ticker),
+            "reg_ret_1": ctx["reg_ret_1"].get((region, ticker)),
+            "gap_vs_nat": _safe_log_ratio(p_1, ctx["nat_med_p"].get(ticker)),
+            "gap_vs_reg": _safe_log_ratio(p_1, ctx["reg_med_p"].get((region, ticker))),
+            "basket_nat_ret_1": ctx["basket_nat_ret_1"],
+            "basket_mkt_ret_1": _median_or_none(list(mkt_rets.values())),
+            "has_source_lag_1": 1.0,
+        }
+
+        features = model["features"]
+        medians = model["medians"]
+        imputed: list[float] = []
+        for idx, name in enumerate(features):
+            raw_val = feat_map.get(name)
+            if raw_val is None or not math.isfinite(raw_val):
+                imputed.append(float(medians[idx]))
+            else:
+                imputed.append(float(raw_val))
+
+        if model["method"] == "Linear Regression":
+            means = model["means"]
+            scales = model["scales"]
+            coefs = model["coefs"]
+            intercept = float(model["intercept"])
+            pred_ret = intercept
+            for i, x in enumerate(imputed):
+                sc = float(scales[i]) if float(scales[i]) != 0.0 else 1.0
+                pred_ret += ((x - float(means[i])) / sc) * float(coefs[i])
+        else:
+            feat_idx = model["feature"]
+            thresh = model["threshold"]
+            left = model["children_left"]
+            right = model["children_right"]
+            values = model["value"]
+            node = 0
+            while feat_idx[node] >= 0:
+                if imputed[feat_idx[node]] <= thresh[node]:
+                    node = left[node]
+                else:
+                    node = right[node]
+            pred_ret = float(values[node])
+
+        q90 = float(model["q90_log"])
+
+        def reconstruct(log_ret: float) -> float:
+            clipped = max(-0.5, min(0.5, log_ret))
+            return max(0.0, float(price_t1) * math.exp(clipped))
+
+        fore = round(reconstruct(pred_ret), 2)
+        lo = round(max(0.0, min(reconstruct(pred_ret - q90), fore)), 2)
+        hi = round(max(reconstruct(pred_ret + q90), fore), 2)
+        latest_p = round(float(fc["latest"]), 2)
+        t1_in = round(float(price_t1), 2)
+        delta_t1 = round(fore - t1_in, 2)
+        pct_t1 = round((delta_t1 / t1_in * 100.0) if t1_in > 0 else 0.0, 2)
+        delta_latest = round(fore - latest_p, 2)
+        pct_latest = round((delta_latest / latest_p * 100.0) if latest_p > 0 else 0.0, 2)
+
+        return {
+            "market": market,
+            "commodity": commodity,
+            "latest_month": self.manifest["latest_month"],
+            "latest_label": self.manifest["latest_label"],
+            "latest_price": latest_p,
+            "t1_month": t1_month,
+            "t1_label": t1_label,
+            "t1_model_forecast": round(float(fc["forecast"]), 2),
+            "t1_input_price": t1_in,
+            "t2_month": t2_month,
+            "t2_label": t2_label,
+            "forecast": fore,
+            "low": lo,
+            "high": hi,
+            "delta_vs_t1": delta_t1,
+            "pct_vs_t1": pct_t1,
+            "delta_vs_latest": delta_latest,
+            "pct_vs_latest": pct_latest,
+            "method": model["method"],
         }
 
 
