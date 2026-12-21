@@ -205,3 +205,30 @@ export interface MetricsResponse {
     upgraded: number;
   }[];
 }
+
+export interface PredictT2Response {
+  market: Market;
+  commodity: {
+    ticker: string;
+    name: string;
+    unit: string;
+    category: string;
+  };
+  latest_month: string;
+  latest_label: string;
+  latest_price: number;
+  t1_month: string;
+  t1_label: string;
+  t1_model_forecast: number;
+  t1_input_price: number;
+  t2_month: string;
+  t2_label: string;
+  forecast: number;
+  low: number;
+  high: number;
+  delta_vs_t1: number;
+  pct_vs_t1: number;
+  delta_vs_latest: number;
+  pct_vs_latest: number;
+  method: string;
+}

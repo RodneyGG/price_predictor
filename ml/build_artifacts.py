@@ -349,8 +349,9 @@ def main() -> None:
             f"({imp_pct:+5.1f}%) | Acc {100.0 - upgraded_mape:5.2f}% | {chosen_method}"
         )
 
-    # Full-history refit for next-month forecasts
+    # Full-history refit for next-month forecasts & exportable LR/DT models
     print("\nRefitting winning Linear Regression / Decision Tree models on full history...")
+    models_out: dict[str, dict[str, Any]] = {}
     for ticker in tickers:
         hist, future = panels[ticker]
         if future.empty:
@@ -358,6 +359,7 @@ def main() -> None:
         spec = chosen_specs[ticker]
         y_full_ret = np.clip(hist["log_ret_target"].to_numpy(), -0.25, 0.25)
         f_lag1 = future["price_lag_1"].to_numpy()
+        q90_log = spec["q90_log"]
 
         if spec["method"] == "Linear Regression":
             fset = spec["lr_feats"]
@@ -369,6 +371,19 @@ def main() -> None:
                 ]
             ).fit(hist[fset], y_full_ret)
             pred_ret = np.asarray(lr_full.predict(future[fset]), dtype=float)
+            imp_step = lr_full.named_steps["imputer"]
+            sc_step = lr_full.named_steps["scaler"]
+            lr_step = lr_full.named_steps["lr"]
+            models_out[ticker] = {
+                "method": "Linear Regression",
+                "features": list(fset),
+                "medians": [_safe_round(float(v), 6) for v in imp_step.statistics_],
+                "means": [_safe_round(float(v), 6) for v in sc_step.mean_],
+                "scales": [_safe_round(float(v), 6) for v in sc_step.scale_],
+                "coefs": [_safe_round(float(v), 8) for v in lr_step.coef_],
+                "intercept": _safe_round(float(lr_step.intercept_), 8),
+                "q90_log": _safe_round(float(q90_log), 6),
+            }
         else:
             dt_imp_f = SimpleImputer(strategy="median")
             x_full = dt_imp_f.fit_transform(hist[COMPACT_FEATURES])
@@ -379,8 +394,19 @@ def main() -> None:
                 random_state=42,
             ).fit(x_full, y_full_ret)
             pred_ret = np.asarray(dt_full.predict(x_fut), dtype=float)
+            tree = dt_full.tree_
+            models_out[ticker] = {
+                "method": "Decision Tree",
+                "features": list(COMPACT_FEATURES),
+                "medians": [_safe_round(float(v), 6) for v in dt_imp_f.statistics_],
+                "feature": [int(v) for v in tree.feature],
+                "threshold": [_safe_round(float(v), 6) for v in tree.threshold],
+                "children_left": [int(v) for v in tree.children_left],
+                "children_right": [int(v) for v in tree.children_right],
+                "value": [_safe_round(float(v[0][0]), 8) for v in tree.value],
+                "q90_log": _safe_round(float(q90_log), 6),
+            }
 
-        q90_log = spec["q90_log"]
         f_price = reconstruct_price(f_lag1, pred_ret)
         f_low = reconstruct_price(f_lag1, pred_ret - q90_log)
         f_high = reconstruct_price(f_lag1, pred_ret + q90_log)
@@ -476,6 +502,8 @@ def main() -> None:
         "release": RELEASE,
         "forecast_month": str(forecast_month),
         "forecast_label": _format_month_label(forecast_month),
+        "t2_month": str(forecast_month + 1),
+        "t2_label": _format_month_label(forecast_month + 1),
         "latest_month": str(latest_month),
         "latest_label": _format_month_label(latest_month),
         "currency": "PHP",
@@ -494,6 +522,7 @@ def main() -> None:
         "forecasts.json": forecasts_out,
         "history.json": {"months": hist_month_strs, "series": history_series},
         "metrics.json": metrics_out,
+        "models.json": models_out,
     }
     total_bytes = 0
     for name, payload in files.items():

@@ -2,21 +2,24 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, Minus, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Loader2, Minus, SlidersHorizontal, TrendingDown, TrendingUp, X } from "lucide-react";
 import {
   fetchHistory,
   formatMonthYear,
   formatPhp,
   formatSignedPct,
   formatSignedPhp,
+  predictT2,
 } from "@/lib/api";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
-import type { HistoryResponse } from "@/lib/types";
+import type { HistoryResponse, PredictT2Response, PriceItem } from "@/lib/types";
 import { CommodityIcon } from "./Icons";
 
 interface HistoryModalProps {
   marketId: string;
   ticker: string | null;
+  itemsCatalog?: PriceItem[];
+  onChangeTicker?: (ticker: string) => void;
   onClose: () => void;
 }
 
@@ -25,6 +28,8 @@ interface ChartSlot {
   month: string;
   price: number | null;
   isForecast: boolean;
+  stage?: "t1" | "t2";
+  isCustom?: boolean;
   low?: number;
   high?: number;
 }
@@ -42,11 +47,21 @@ function buildNiceTicks(minVal: number, maxVal: number): { ticks: number[]; yMin
   return { ticks, yMin, yMax };
 }
 
-export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
+export function HistoryModal({
+  marketId,
+  ticker,
+  itemsCatalog,
+  onChangeTicker,
+  onClose,
+}: HistoryModalProps) {
   const [data, setData] = useState<HistoryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [t1Input, setT1Input] = useState<string>("");
+  const [t2Result, setT2Result] = useState<PredictT2Response | null>(null);
+  const [t2Loading, setT2Loading] = useState(false);
+  const [t2Error, setT2Error] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -71,9 +86,14 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     setLoading(true);
     setError(null);
     setHoveredIdx(null);
+    setT2Result(null);
+    setT2Error(null);
     fetchHistory(marketId, ticker)
       .then((res) => {
-        if (active) setData(res);
+        if (active) {
+          setData(res);
+          setT1Input(res.forecast.forecast.toFixed(2));
+        }
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "Unable to load history");
@@ -86,9 +106,55 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
     };
   }, [marketId, ticker]);
 
+  // Debounced live t+2 prediction whenever user enters/adjusts P(t+1)
+  useEffect(() => {
+    if (!ticker || !data || data.commodity.ticker !== ticker) return;
+    const num = Number(t1Input);
+    if (!t1Input.trim() || !Number.isFinite(num) || num <= 0) {
+      setT2Result(null);
+      setT2Error("Enter a price greater than ₱0.");
+      return;
+    }
+    if (num > 100000) {
+      setT2Result(null);
+      setT2Error("Enter a price up to ₱100,000.");
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      setT2Loading(true);
+      setT2Error(null);
+      predictT2(marketId, ticker, num)
+        .then((res) => {
+          if (active) setT2Result(res);
+        })
+        .catch((err) => {
+          if (active) setT2Error(err instanceof Error ? err.message : "Unable to predict t+2");
+        })
+        .finally(() => {
+          if (active) setT2Loading(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [marketId, ticker, data, t1Input]);
+
   const open = Boolean(ticker);
 
   const renderChart = (res: HistoryResponse) => {
+    const activeT2 =
+      t2Result &&
+      t2Result.commodity.ticker === res.commodity.ticker &&
+      t2Result.market.geo_id === res.market.geo_id
+        ? t2Result
+        : null;
+    const t1Val = activeT2 ? activeT2.t1_input_price : res.forecast.forecast;
+    const isCustomT1 = activeT2
+      ? Math.abs(activeT2.t1_input_price - res.forecast.forecast) >= 0.01
+      : false;
+
     const slots: ChartSlot[] = [
       ...res.points.map((p, idx) => ({
         idx,
@@ -99,11 +165,26 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       {
         idx: res.points.length,
         month: res.forecast.month,
-        price: res.forecast.forecast,
+        price: t1Val,
         isForecast: true,
-        low: res.forecast.low,
-        high: res.forecast.high,
+        stage: "t1",
+        isCustom: isCustomT1,
+        low: isCustomT1 ? undefined : res.forecast.low,
+        high: isCustomT1 ? undefined : res.forecast.high,
       },
+      ...(activeT2
+        ? [
+            {
+              idx: res.points.length + 1,
+              month: activeT2.t2_month,
+              price: activeT2.forecast,
+              isForecast: true,
+              stage: "t2" as const,
+              low: activeT2.low,
+              high: activeT2.high,
+            },
+          ]
+        : []),
     ];
 
     const validHist = slots.filter(
@@ -129,7 +210,8 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
       ...validHist.map((v) => v.price),
       res.forecast.low,
       res.forecast.high,
-      res.forecast.forecast,
+      t1Val,
+      ...(activeT2 ? [activeT2.low, activeT2.high, activeT2.forecast] : []),
     ];
     const { ticks, yMin, yMax } = buildNiceTicks(Math.min(...allVals), Math.max(...allVals));
 
@@ -143,12 +225,17 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
 
     const lastPt = validHist[validHist.length - 1];
     const midIdx = Math.floor(res.points.length / 2);
-    const fx = xOf(res.points.length);
-    const fy = yOf(res.forecast.forecast);
+    const t1x = xOf(res.points.length);
+    const t1y = yOf(t1Val);
     const fLo = yOf(res.forecast.low);
     const fHi = yOf(res.forecast.high);
     const lx = xOf(lastPt.idx);
     const ly = yOf(lastPt.price);
+    const t2x = activeT2 ? xOf(res.points.length + 1) : t1x;
+    const t2y = activeT2 ? yOf(activeT2.forecast) : t1y;
+    const t2Lo = activeT2 ? yOf(activeT2.low) : t1y;
+    const t2Hi = activeT2 ? yOf(activeT2.high) : t1y;
+    const endMonth = activeT2 ? activeT2.t2_month : res.forecast.month;
 
     const selectSlotFromClientX = (clientX: number) => {
       const el = svgRef.current;
@@ -196,8 +283,18 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
                   {formatMonthYear(activeSlot.month)}
                 </span>
                 {activeSlot.isForecast && (
-                  <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] text-[11px] font-bold">
-                    Forecast
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      activeSlot.isCustom
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-[var(--brand-soft)] text-[var(--brand)]"
+                    }`}
+                  >
+                    {activeSlot.stage === "t2"
+                      ? "t+2 Pred"
+                      : activeSlot.isCustom
+                        ? "Your t+1"
+                        : "t+1 Est."}
                   </span>
                 )}
               </div>
@@ -238,7 +335,7 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
               <span className="text-xs text-[var(--muted)] tabular-nums">
                 {formatMonthYear(lastPt.month, true)} →{" "}
                 <strong className="text-[var(--brand)]">
-                  {formatMonthYear(res.forecast.month, true)}
+                  {formatMonthYear(endMonth, true)}
                 </strong>
               </span>
             </>
@@ -271,33 +368,73 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
             );
           })}
 
-          {/* Forecast interval band */}
-          <polygon
-            points={`${lx.toFixed(1)},${ly.toFixed(1)} ${fx.toFixed(1)},${fHi.toFixed(1)} ${fx.toFixed(1)},${fLo.toFixed(1)}`}
-            fill="#0F6E56"
-            fillOpacity="0.14"
-          />
+          {/* Forecast interval band (t+1 when unedited, plus t+2 band when active) */}
+          {!isCustomT1 && (
+            <polygon
+              points={`${lx.toFixed(1)},${ly.toFixed(1)} ${t1x.toFixed(1)},${fHi.toFixed(1)} ${t1x.toFixed(1)},${fLo.toFixed(1)}`}
+              fill="#0F6E56"
+              fillOpacity="0.14"
+            />
+          )}
+          {activeT2 && (
+            <polygon
+              points={`${t1x.toFixed(1)},${t1y.toFixed(1)} ${t2x.toFixed(1)},${t2Hi.toFixed(1)} ${t2x.toFixed(1)},${t2Lo.toFixed(1)}`}
+              fill="#0F6E56"
+              fillOpacity="0.14"
+            />
+          )}
 
           {/* Historical series */}
           <path d={histPath} fill="none" stroke="#16231F" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
 
-          {/* Forecast segment */}
+          {/* t+1 segment */}
           <line
             x1={lx}
             y1={ly}
-            x2={fx}
-            y2={fy}
-            stroke="#0F6E56"
+            x2={t1x}
+            y2={t1y}
+            stroke={isCustomT1 ? "#D97706" : "#0F6E56"}
             strokeWidth="2.5"
             strokeDasharray="5 4"
           />
 
-          {/* Vertical range whisker */}
-          <line x1={fx} y1={fHi} x2={fx} y2={fLo} stroke="#0F6E56" strokeWidth="2" />
-          <circle cx={fx} cy={fHi} r="3" fill="#0F6E56" />
-          <circle cx={fx} cy={fLo} r="3" fill="#0F6E56" />
+          {/* t+1 whisker (only when showing model forecast) */}
+          {!isCustomT1 && (
+            <>
+              <line x1={t1x} y1={fHi} x2={t1x} y2={fLo} stroke="#0F6E56" strokeWidth="2" />
+              <circle cx={t1x} cy={fHi} r="3" fill="#0F6E56" />
+              <circle cx={t1x} cy={fLo} r="3" fill="#0F6E56" />
+            </>
+          )}
+
+          {/* t+2 segment & whisker */}
+          {activeT2 && (
+            <>
+              <line
+                x1={t1x}
+                y1={t1y}
+                x2={t2x}
+                y2={t2y}
+                stroke="#0F6E56"
+                strokeWidth="2.5"
+                strokeDasharray="4 3"
+              />
+              <line x1={t2x} y1={t2Hi} x2={t2x} y2={t2Lo} stroke="#0F6E56" strokeWidth="2" />
+              <circle cx={t2x} cy={t2Hi} r="3" fill="#0F6E56" />
+              <circle cx={t2x} cy={t2Lo} r="3" fill="#0F6E56" />
+              <circle cx={t2x} cy={t2y} r="5.5" fill="#0F6E56" stroke="#FFFFFF" strokeWidth="2" />
+            </>
+          )}
+
           <circle cx={lx} cy={ly} r="4" fill="#16231F" />
-          <circle cx={fx} cy={fy} r="5" fill="#0F6E56" stroke="#FFFFFF" strokeWidth="2" />
+          <circle
+            cx={t1x}
+            cy={t1y}
+            r="5"
+            fill={isCustomT1 ? "#D97706" : "#0F6E56"}
+            stroke="#FFFFFF"
+            strokeWidth="2"
+          />
 
           {/* Active hover crosshair & point ring */}
           {activeSlot && (
@@ -384,8 +521,8 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
           <text x={xOf(midIdx)} y={h - 10} textAnchor="middle" fontSize="13" fill="#52605B">
             {formatMonthYear(res.points[midIdx]?.month ?? "", true)}
           </text>
-          <text x={fx} y={h - 10} textAnchor="end" fontSize="13" fontWeight="600" fill="#0F6E56">
-            {formatMonthYear(res.forecast.month, true)}
+          <text x={t2x} y={h - 10} textAnchor="end" fontSize="13" fontWeight="600" fill="#0F6E56">
+            {formatMonthYear(endMonth, true)}
           </text>
         </svg>
       </div>
@@ -427,11 +564,26 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--brand)]">
                   24-Month Trend &amp; Forecast
                 </p>
-                <h2 className="text-base sm:text-xl font-bold text-[var(--ink)] leading-snug break-words">
-                  {data ? `${data.commodity.name} (${data.commodity.unit})` : "Loading price history..."}
-                </h2>
+                {itemsCatalog && itemsCatalog.length > 0 && onChangeTicker && data ? (
+                  <select
+                    value={ticker ?? data.commodity.ticker}
+                    onChange={(e) => onChangeTicker(e.target.value)}
+                    aria-label="Switch food commodity"
+                    className="mt-0.5 max-w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-2 py-1 text-sm sm:text-base font-bold text-[var(--ink)]"
+                  >
+                    {itemsCatalog.map((item) => (
+                      <option key={item.ticker} value={item.ticker}>
+                        {item.name} ({item.unit})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <h2 className="text-base sm:text-xl font-bold text-[var(--ink)] leading-snug break-words">
+                    {data ? `${data.commodity.name} (${data.commodity.unit})` : "Loading price history..."}
+                  </h2>
+                )}
                 {data && (
-                  <p className="text-xs sm:text-sm text-[var(--muted)] truncate">
+                  <p className="text-xs sm:text-sm text-[var(--muted)] truncate mt-0.5">
                     {data.market.name}, {data.market.region}
                   </p>
                 )}
@@ -489,6 +641,116 @@ export function HistoryModal({ marketId, ticker, onClose }: HistoryModalProps) {
               <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 sm:p-3 mb-3.5 sm:mb-4">
                 {renderChart(data)}
               </div>
+
+              {/* What-If Simulator: Input P(t+1) -> Predict P(t+2) */}
+              <section className="rounded-xl border border-[var(--brand)]/25 bg-gradient-to-br from-[#F3FAF7] via-[#FFFFFF] to-[#FDF9EE] p-3.5 mb-3.5 sm:mb-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-7 h-7 rounded-lg bg-[var(--brand-soft)] text-[var(--brand)] inline-flex items-center justify-center shrink-0">
+                      <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h3 className="text-xs sm:text-sm font-bold text-[var(--ink)] leading-tight">
+                        What-If Simulator: Predict {t2Result ? formatMonthYear(t2Result.t2_month, true) : "Next Month"} (t+2)
+                      </h3>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Enter a hypothetical {formatMonthYear(data.forecast.month, true)} (t+1) price
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 bg-[var(--brand-soft)] text-[var(--brand)]">
+                    {data.forecast.method}
+                  </span>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                  <div className="relative sm:w-44 shrink-0">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-[var(--muted)]">
+                      ₱
+                    </span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      max="100000"
+                      step="any"
+                      value={t1Input}
+                      onChange={(e) => setT1Input(e.target.value)}
+                      aria-label={`Hypothetical ${formatMonthYear(data.forecast.month)} price in pesos`}
+                      className="w-full min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--bg-card)] pl-7 pr-3 text-sm font-bold tabular-nums text-[var(--ink)]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ["−10%", data.forecast.forecast * 0.9],
+                        ["Model Est.", data.forecast.forecast],
+                        ["+10%", data.forecast.forecast * 1.1],
+                        ["+20%", data.forecast.forecast * 1.2],
+                      ] as const
+                    ).map(([label, val]) => {
+                      const targetStr = val.toFixed(2);
+                      const active = Math.abs(Number(t1Input) - Number(targetStr)) < 0.01;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => setT1Input(targetStr)}
+                          className={`min-h-[32px] px-2.5 rounded-full text-[11px] font-semibold tabular-nums transition-all duration-150 active:scale-95 cursor-pointer ${
+                            active
+                              ? "bg-[var(--brand)] text-white"
+                              : "bg-[var(--bg-card)] border border-[var(--border)] text-[var(--ink)] hover:border-[var(--brand)]/40"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {t2Error ? (
+                  <p className="text-xs font-medium text-[var(--up)]">{t2Error}</p>
+                ) : t2Result ? (
+                  <div
+                    className={`rounded-lg bg-[var(--bg-card)] border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-2 transition-opacity duration-150 ${
+                      t2Loading ? "opacity-60" : "opacity-100"
+                    }`}
+                  >
+                    <div>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Predicted {formatMonthYear(t2Result.t2_month)} (t+2)
+                      </p>
+                      <p className="text-lg sm:text-xl font-extrabold text-[var(--brand)] tabular-nums">
+                        {formatPhp(t2Result.forecast)}
+                        <span className="text-xs font-normal text-[var(--muted)]">
+                          /{t2Result.commodity.unit}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="text-left sm:text-right tabular-nums">
+                      <p
+                        className={`text-xs font-bold ${
+                          t2Result.delta_vs_t1 > 0
+                            ? "text-[var(--up)]"
+                            : t2Result.delta_vs_t1 < 0
+                              ? "text-[var(--down)]"
+                              : "text-[var(--muted)]"
+                        }`}
+                      >
+                        {formatSignedPhp(t2Result.delta_vs_t1)} ({formatSignedPct(t2Result.pct_vs_t1)}) vs {formatMonthYear(t2Result.t1_month, true)}
+                      </p>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Expected low–high: {formatPhp(t2Result.low)} – {formatPhp(t2Result.high)}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-xs text-[var(--muted)] py-1">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Computing t+2 forecast...</span>
+                  </div>
+                )}
+              </section>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
                 <span className="inline-flex items-center gap-1.5 font-medium">

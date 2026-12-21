@@ -183,3 +183,55 @@ def test_cwd_independence_for_artifact_loading(monkeypatch, tmp_path: Path) -> N
     res = client.get("/api/py/health")
     assert res.status_code == 200
     assert res.json()["market_count"] == 109
+
+
+def test_predict_t2_linear_and_tree_and_validation() -> None:
+    default_id = _default_market_id()
+
+    # Decision Tree (rice) + Linear Regression (onions)
+    for ticker, expected_method in [("rice", "Decision Tree"), ("onions", "Linear Regression")]:
+        low_res = client.post(
+            "/api/py/predict-t2",
+            json={"market_id": default_id, "ticker": ticker, "price_t1": 40},
+        )
+        high_res = client.post(
+            "/api/py/predict-t2",
+            json={"market_id": default_id, "ticker": ticker, "price_t1": 60},
+        )
+        assert low_res.status_code == 200
+        assert high_res.status_code == 200
+        lb = low_res.json()
+        hb = high_res.json()
+        assert lb["method"] == expected_method
+        assert lb["t2_month"] == "2027-01"
+        assert 0 <= lb["low"] <= lb["forecast"] <= lb["high"]
+        assert 0 <= hb["low"] <= hb["forecast"] <= hb["high"]
+        assert hb["forecast"] > lb["forecast"]
+
+    # 404 on unknown market or ticker
+    assert (
+        client.post(
+            "/api/py/predict-t2", json={"market_id": "bad_market", "ticker": "rice", "price_t1": 50}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/api/py/predict-t2", json={"market_id": default_id, "ticker": "dragonfruit", "price_t1": 50}
+        ).status_code
+        == 404
+    )
+
+    # 422 on invalid prices
+    assert (
+        client.post(
+            "/api/py/predict-t2", json={"market_id": default_id, "ticker": "rice", "price_t1": 0}
+        ).status_code
+        == 422
+    )
+    raw_nan = client.post(
+        "/api/py/predict-t2",
+        content=json.dumps({"market_id": default_id, "ticker": "rice", "price_t1": 50}).replace("50", "NaN"),
+        headers={"Content-Type": "application/json"},
+    )
+    assert raw_nan.status_code == 422

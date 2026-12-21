@@ -7,6 +7,7 @@ import {
   Minus,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -40,6 +41,7 @@ interface PriceBoardProps {
   onRemoveItem: (ticker: string) => void;
   onQuickBudget: (amount: number) => void;
   onOpenTrend: (ticker: string) => void;
+  onOpenSimulator?: () => void;
 }
 
 export function PriceBoard({
@@ -52,6 +54,7 @@ export function PriceBoard({
   onRemoveItem,
   onQuickBudget,
   onOpenTrend,
+  onOpenSimulator,
 }: PriceBoardProps) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
@@ -130,7 +133,7 @@ export function PriceBoard({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onQuickBudget(500)}
@@ -147,6 +150,16 @@ export function PriceBoard({
             >
               Worth of ₱1,000
             </button>
+            {onOpenSimulator && (
+              <button
+                type="button"
+                onClick={onOpenSimulator}
+                className="w-full sm:w-auto min-h-[42px] px-3.5 rounded-xl bg-[var(--bg-card)] text-[var(--ink)] border border-[var(--border)] text-xs sm:text-sm font-semibold hover:border-[var(--brand)]/45 hover:text-[var(--brand)] hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-1.5 transition-all duration-200 ease-fluid whitespace-nowrap cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                What-If (t+2)
+              </button>
+            )}
           </div>
         </div>
 
@@ -521,8 +534,8 @@ export function PriceBoard({
                   <button
                     type="button"
                     onClick={() => onOpenTrend(item.ticker)}
-                    aria-label={`View 24-month trend for ${item.name}`}
-                    title="24-Month Trend"
+                    aria-label={`View 24-month trend and predict t+2 for ${item.name}`}
+                    title="24-Month Trend & Predict t+2"
                     className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] transition-all duration-150 ease-fluid active:scale-[0.96] cursor-pointer"
                   >
                     <LineChart className="w-4 h-4" aria-hidden="true" />

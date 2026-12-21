@@ -71,6 +71,19 @@ class BudgetRequest(BaseModel):
         return v
 
 
+class PredictT2Request(BaseModel):
+    market_id: str = Field(min_length=1, max_length=64)
+    ticker: str = Field(min_length=1, max_length=64)
+    price_t1: float = Field(gt=0, le=100_000)
+
+    @field_validator("price_t1")
+    @classmethod
+    def price_must_be_finite(cls, v: float) -> float:
+        if not math.isfinite(v):
+            raise ValueError("price_t1 must be finite")
+        return v
+
+
 @app.get("/api/py/health")
 def health() -> dict:
     store = get_store()
@@ -150,5 +163,17 @@ def budget(payload: BudgetRequest) -> dict:
 def metrics(market_id: str | None = Query(default=None, max_length=64)) -> dict:
     try:
         return get_store().get_metrics(market_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/py/predict-t2")
+def predict_t2(payload: PredictT2Request) -> dict:
+    try:
+        return get_store().predict_t2(
+            payload.market_id,
+            payload.ticker,
+            payload.price_t1,
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
