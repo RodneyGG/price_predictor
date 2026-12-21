@@ -5,6 +5,7 @@ import type {
   HistoryResponse,
   MarketsResponse,
   MetricsResponse,
+  PredictT2Response,
   PricesResponse,
 } from "./types";
 
@@ -80,6 +81,17 @@ export function fetchMetrics(marketId?: string): Promise<MetricsResponse> {
   if (!marketId) return apiFetch("/api/py/metrics");
   const params = new URLSearchParams({ market_id: marketId });
   return apiFetch(`/api/py/metrics?${params.toString()}`);
+}
+
+export function predictT2(
+  marketId: string,
+  ticker: string,
+  priceT1: number,
+): Promise<PredictT2Response> {
+  return apiFetch("/api/py/predict-t2", {
+    method: "POST",
+    body: JSON.stringify({ market_id: marketId, ticker, price_t1: priceT1 }),
+  });
 }
 
 export function formatPhp(amount: number): string {

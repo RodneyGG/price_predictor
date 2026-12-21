@@ -69,6 +69,20 @@ def test_all_artifacts_exist_and_respect_contract() -> None:
     assert len(metrics["rice_trace_months"]) > 10
     assert len(metrics["rice_traces"]) == 109
 
+    models = _load("models.json")
+    assert len(models) == 32
+    for ticker, m in models.items():
+        assert m["method"] in allowed_methods, f"Unexpected model method for {ticker}: {m['method']}"
+        assert len(m["features"]) == len(m["medians"]) > 0
+        assert m["q90_log"] > 0
+        if m["method"] == "Linear Regression":
+            assert len(m["coefs"]) == len(m["features"])
+            assert len(m["means"]) == len(m["features"])
+            assert len(m["scales"]) == len(m["features"])
+            assert isinstance(m["intercept"], (int, float))
+        else:
+            assert len(m["feature"]) == len(m["threshold"]) == len(m["value"]) > 0
+
 
 def test_total_artifact_bundle_size_under_vercel_budget() -> None:
     total_bytes = sum(p.stat().st_size for p in DATA_DIR.glob("*.json"))
