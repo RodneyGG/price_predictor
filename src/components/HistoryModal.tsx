@@ -129,7 +129,7 @@ export function HistoryModal({
           if (active) setT2Result(res);
         })
         .catch((err) => {
-          if (active) setT2Error(err instanceof Error ? err.message : "Unable to predict t+2");
+          if (active) setT2Error(err instanceof Error ? err.message : "Unable to update forecast");
         })
         .finally(() => {
           if (active) setT2Loading(false);
@@ -291,10 +291,10 @@ export function HistoryModal({
                     }`}
                   >
                     {activeSlot.stage === "t2"
-                      ? "t+2 Pred"
+                      ? "2-Mo Est."
                       : activeSlot.isCustom
-                        ? "Your t+1"
-                        : "t+1 Est."}
+                        ? "Your Input"
+                        : "Forecast"}
                   </span>
                 )}
               </div>
@@ -651,10 +651,10 @@ export function HistoryModal({
                     </span>
                     <div>
                       <h3 className="text-xs sm:text-sm font-bold text-[var(--ink)] leading-tight">
-                        What-If Simulator: Predict {t2Result ? formatMonthYear(t2Result.t2_month, true) : "Next Month"} (t+2)
+                        Price Simulator: Predict {t2Result ? formatMonthYear(t2Result.t2_month, true) : "Next Month"}
                       </h3>
                       <p className="text-[11px] text-[var(--muted)]">
-                        Enter a hypothetical {formatMonthYear(data.forecast.month, true)} (t+1) price
+                        Try a different {formatMonthYear(data.forecast.month, true)} price to estimate the following month
                       </p>
                     </div>
                   </div>
@@ -718,7 +718,7 @@ export function HistoryModal({
                   >
                     <div>
                       <p className="text-[11px] text-[var(--muted)]">
-                        Predicted {formatMonthYear(t2Result.t2_month)} (t+2)
+                        Predicted {formatMonthYear(t2Result.t2_month)}
                       </p>
                       <p className="text-lg sm:text-xl font-extrabold text-[var(--brand)] tabular-nums">
                         {formatPhp(t2Result.forecast)}
@@ -747,7 +747,7 @@ export function HistoryModal({
                 ) : (
                   <div className="flex items-center gap-2 text-xs text-[var(--muted)] py-1">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Computing t+2 forecast...</span>
+                    <span>Updating forecast...</span>
                   </div>
                 )}
               </section>
